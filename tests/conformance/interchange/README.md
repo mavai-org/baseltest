@@ -6,7 +6,25 @@ emitter-conformance suites. Every artefact this package writes is validated
 against the copy beside it, so the emitter and the schema agree in this
 repository's own test run rather than at integration time in a consumer.
 
-**Vendored from mavai-R `0.15.0`**: `verdict-1.10.xsd` re-taken from
+**Vendored from mavai-R ahead of `0.17.0`**: `verdict-1.12.xsd` and the
+three JSON schemas taken from mavai-R commit 6274ca9 on 2026-12-03, before
+the release; check them against the `interchange-v0.17.0.zip` release asset
+once published. 1.11 and 1.12 are additive over 1.10. 1.11 states a
+criterion's mode: an optional `mode` on the criterion row, `observational`
+for a zero-failures criterion. 1.12 carries judged criteria — `undecided`
+and `cause` on the criterion row, one `judge` child per judge the criterion
+names, `cannot-judge` and `judge-undelivered` on standings rows — and, for
+every service, the delivery cause `rate-limited`, `retry` in `execution`,
+token rows in `cost`, `budget-owner` on `termination` and the termination
+reason `JUDGE_DEFECT`. The JSON schemas gain `undecided` on a criterion
+(with `undecidedByCause` in the baseline), the judge-side counts on
+standings rows, `rate-limited`, the token ledger and `budgetOwner`. This
+emitter writes 1.12 without the token rows and the budget owner, which
+wait on budget support. `verdict-1.10.xsd` is no longer vendored. The
+judged-criterion cases and the 1.12 worked examples the emitter is held
+against are vendored from the same commit under `../judged/`.
+
+**Vendored from mavai-R `0.15.0`** (superseded): `verdict-1.10.xsd` re-taken from
 mavai-R commit 02f4d7a on 2026-10-22, ahead of the release; check it
 against the `interchange-v0.15.0.zip` release asset once published. Only
 a comment changes from `0.14.0` (a 1.10 record's methodology version is

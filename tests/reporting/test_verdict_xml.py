@@ -44,7 +44,7 @@ from baseltest.reporting import (
 from baseltest.statistics import ThresholdSource
 
 NS = "{http://mavai.org/verdict/1.0}"
-XSD = Path(__file__).resolve().parents[1] / "conformance/interchange/verdict-1.10.xsd"
+XSD = Path(__file__).resolve().parents[1] / "conformance/interchange/verdict-1.12.xsd"
 
 RISK_DRIVEN_DESIGN = RunDesign(
     approach="confidence-first (risk-driven)",
@@ -126,7 +126,7 @@ class TestVerdictRecord:
         text = render_verdict_record(run_result())
         root = ElementTree.fromstring(text)
         assert root.tag == f"{NS}verdict-record"
-        assert root.get("version") == "1.10"
+        assert root.get("version") == "1.12"
         assert root.get("methodology-version") == METHODOLOGY_VERSION
         assert root.get("generator") == f"baseltest {baseltest.__version__}"
 
@@ -569,7 +569,7 @@ class TestSmokeRecord:
     ) -> None:
         text = render_verdict_record(self._result(misses))
         root = ElementTree.fromstring(text)
-        assert root.get("version") == "1.10"
+        assert root.get("version") == "1.12"
         assert root.get("methodology-version") == METHODOLOGY_VERSION
         execution = root.find(f"{NS}execution")
         assert execution is not None and execution.get("intent") == "SMOKE"
@@ -607,3 +607,33 @@ class TestSmokeRecord:
         assert evaluation.get("required-within") == "97"
         assert evaluation.get("status") == "PASS"
         assert_valid(tmp_path, text)
+
+
+class TestCriterionMode:
+    def mixed(self) -> RunResult:
+        contract = ServiceContract(
+            contract_id="refund-confirmation",
+            invoke=lambda v: f"refund {v}",
+            criteria=(
+                Criterion(
+                    name="never-leaks", postconditions=(contains("refund"),), zero_failures=True
+                ),
+                Criterion(name="relevant", postconditions=(contains("refund"),), threshold=0.5),
+            ),
+        )
+        return execute(contract, RunPlan(samples=20, inputs=("a",), kind=RunKind.TEST))
+
+    def test_a_zero_failures_row_states_its_mode_and_an_inferential_row_none(
+        self, tmp_path: Path
+    ) -> None:
+        text = render_verdict_record(self.mixed())
+        assert_valid(tmp_path, text)
+        rows = ElementTree.fromstring(text).findall(f"{NS}per-criterion/{NS}criterion")
+        assert [row.get("mode") for row in rows] == ["observational", None]
+        assert "threshold" not in rows[0].attrib and "decision-rule" not in rows[0].attrib
+
+    def test_statistics_describes_the_inferential_criterion_of_a_mixed_test(self) -> None:
+        root = ElementTree.fromstring(render_verdict_record(self.mixed()))
+        statistics = root.find(f"{NS}statistics")
+        assert statistics is not None
+        assert statistics.get("threshold") == "0.5"

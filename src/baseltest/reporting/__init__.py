@@ -24,6 +24,7 @@ from .run_design import (
     BaselineDisclosure,
     ClaimDisclosure,
     RunDesign,
+    ServiceDisclosure,
     SizingDisclosure,
 )
 from .verdict_reader import (
@@ -34,6 +35,7 @@ from .verdict_reader import (
 )
 from .verdict_xml import (
     render_refused_record,
+    render_stopped_record,
     render_verdict_record,
     write_refused_record,
     write_verdict_record,
@@ -44,6 +46,7 @@ __all__ = [
     "BaselineDisclosure",
     "ClaimDisclosure",
     "RunDesign",
+    "ServiceDisclosure",
     "SizingDisclosure",
     "VerdictRecord",
     "VerdictSweep",
@@ -56,6 +59,7 @@ __all__ = [
     "render_run",
     "render_run_plan",
     "render_refused_record",
+    "render_stopped_record",
     "render_verdict_record",
     "write_refused_record",
     "write_verdict_record",
