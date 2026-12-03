@@ -10,7 +10,7 @@ declaration is per input, and assembled into the :class:`Criterion` the
 engine judges.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from typing import Any
@@ -43,6 +43,7 @@ from baseltest.contract import (
 )
 from baseltest.engine.naming import bounded_excerpt, per_input_name
 
+from .._judging import Judge
 from .._parser import RAW_VIEW, CriterionDeclaration, Form, FormDeclaration
 from .._registry import Registry
 from .._structured import (
@@ -52,6 +53,7 @@ from .._structured import (
     path_each_value,
     path_qualified,
 )
+from ._judges import NO_JUDGES, judged_postcondition
 
 _STRING_FORMS: dict[str, Callable[..., Postcondition]] = {
     "equals": lambda arg, view: equals(str(arg), view=view),
@@ -130,16 +132,24 @@ def _compiled_path(
 
 
 def _build_form(
-    declaration: FormDeclaration, transforms: dict[str, str], where: str, registry: Registry
+    declaration: FormDeclaration,
+    transforms: dict[str, str],
+    where: str,
+    registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> Postcondition:
-    built = _build_form_check(declaration, transforms, where, registry)
+    built = _build_form_check(declaration, transforms, where, registry, judges)
     # The optional mark travels on the built check; the parser has already
     # refused it on `parses:` (where the transform-failure rule makes it inert).
     return replace(built, required=False) if declaration.optional else built
 
 
 def _build_form_check(
-    declaration: FormDeclaration, transforms: dict[str, str], where: str, registry: Registry
+    declaration: FormDeclaration,
+    transforms: dict[str, str],
+    where: str,
+    registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> Postcondition:
     # The parser resolves the path-conditional default before a declaration
     # reaches instantiation — an unresolved subject cannot arrive here.
@@ -150,6 +160,15 @@ def _build_form_check(
         return satisfies(name, registry.resolve_check(name), view=view)
     if declaration.form is Form.PARSES:
         return _parses_postcondition(str(declaration.argument))
+    if declaration.form is Form.JUDGE:
+        # Every judge a contract names is resolved before a check is built.
+        judge = judges[str(declaration.argument)]
+        selection = (
+            _compiled_path(declaration.path, view, transforms, where)
+            if declaration.path is not None
+            else None
+        )
+        return judged_postcondition(declaration, judge, view, selection)
     form_key = declaration.form.value
     if form_key in _SET_FORMS:
         # The parser guarantees a declared view and a path — a collection
@@ -206,13 +225,14 @@ def _expected_postconditions(
     pairs: Sequence[tuple[int, Any, tuple[FormDeclaration, ...]]],
     transforms: dict[str, str],
     registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> list[Postcondition]:
     """Per-input expectations: each check applies only to its own input."""
     dispatching: list[Postcondition] = []
     for input_index, input_value, declarations in pairs:
         for declaration in declarations:
             where = f"expected for input {input_index} ({bounded_excerpt(str(input_value), 64)!r})"
-            inner = _build_form(declaration, transforms, where, registry)
+            inner = _build_form(declaration, transforms, where, registry, judges)
             dispatching.append(_dispatch_on_input(input_index, inner))
     return dispatching
 
@@ -225,8 +245,8 @@ def _dispatch_on_input(input_index: int, inner: Postcondition) -> Postcondition:
     run state, and inputs with equal values are never conflated.
     """
 
-    def check(subject: Any) -> PostconditionResult:
-        result = inner.check(subject)
+    def check(subject: Any, driving_input: Any) -> PostconditionResult:
+        result = inner.evaluate(subject, driving_input)
         if result.passed:
             return result
         # Attribute the failure to its input structurally: identities and
@@ -235,6 +255,10 @@ def _dispatch_on_input(input_index: int, inner: Postcondition) -> Postcondition:
         # forbids input-derived key content (the input list is the
         # developer's own; the index is the reference).
         reason = result.reason or f"postcondition {inner.name!r} not satisfied"
+        if result.undecided is not None:
+            return PostconditionResult.no_decision(
+                result.undecided, f"input {input_index}: {reason}"
+            )
         return PostconditionResult.failed(f"input {input_index}: {reason}")
 
     return Postcondition(
@@ -246,6 +270,7 @@ def _dispatch_on_input(input_index: int, inner: Postcondition) -> Postcondition:
         path=inner.path,
         form=inner.form,
         expected=inner.expected,
+        takes_input=True,
     )
 
 
@@ -255,9 +280,14 @@ def _build_criterion(
     expected: Sequence[Postcondition],
     transforms: dict[str, str],
     registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> Criterion:
     where = f"criterion {declaration.name}"
-    postconditions = [_build_form(form, transforms, where, registry) for form in declaration.forms]
+    # Declared order is evaluation order: the criterion's own forms, then
+    # the input's expectations.
+    postconditions = [
+        _build_form(form, transforms, where, registry, judges) for form in declaration.forms
+    ]
     postconditions.extend(expected)
     provenance = ThresholdProvenance(
         origin=declaration.threshold_origin or "unspecified",

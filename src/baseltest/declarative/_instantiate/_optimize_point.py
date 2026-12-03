@@ -17,9 +17,11 @@ from baseltest.contract import ServiceContract
 from baseltest.engine import Intent, RunKind, RunPlan
 
 from .._errors import ContractConfigurationError
+from .._judging import Judge
 from .._parser import ContractDeclaration
 from .._registry import Registry
 from .._services import ServiceDefinition, configuration_values
+from ._judges import NO_JUDGES
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
 from ._views import _build_views
@@ -80,6 +82,7 @@ def instantiate_optimize_point(
     parameters: Any,
     samples: int,
     registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> OptimizePoint:
     """Instantiate one optimize iteration's runnable configuration.
 
@@ -94,10 +97,10 @@ def instantiate_optimize_point(
     _validate_media(parameters, declaration.inputs)
     transforms = declaration.transforms
     views = _build_views(declaration, registry)
-    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry)
+    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry, judges)
     criteria = tuple(
         _replace(
-            _build_criterion(entry, declaration.confidence, expected, transforms, registry),
+            _build_criterion(entry, declaration.confidence, expected, transforms, registry, judges),
             threshold=None,
         )
         for entry in declaration.criteria

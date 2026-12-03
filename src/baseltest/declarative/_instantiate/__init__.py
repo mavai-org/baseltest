@@ -16,6 +16,7 @@ other verbs), and the shared building blocks ``_views``,
 from ._baseline import BaselineContext
 from ._compose import Instantiation, instantiate
 from ._explore import ExploreConfiguration, instantiate_explore
+from ._judges import resolve_judges
 from ._optimize_point import OptimizePoint, instantiate_optimize_point, optimize_definition
 from ._sizing_policy import RunSizing
 from ._views import descriptive_view_fingerprints
@@ -31,4 +32,5 @@ __all__ = [
     "instantiate_explore",
     "instantiate_optimize_point",
     "optimize_definition",
+    "resolve_judges",
 ]

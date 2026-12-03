@@ -18,6 +18,7 @@ from .._errors import ContractConfigurationError
 from .._parser import ContractDeclaration
 from .._registry import Registry
 from .._services import ServiceDefinition, configuration_values, factor_values
+from ._judges import resolve_judges
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
 from ._sizing_policy import DEFAULT_SAMPLES, RunSizing
@@ -98,10 +99,11 @@ def instantiate_explore(
     )
     transforms = declaration.transforms
     views = _build_views(declaration, registry)
-    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry)
+    judges = resolve_judges(declaration, services)
+    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry, judges)
     criteria = tuple(
         _replace(
-            _build_criterion(entry, declaration.confidence, expected, transforms, registry),
+            _build_criterion(entry, declaration.confidence, expected, transforms, registry, judges),
             threshold=None,
         )
         for entry in declaration.criteria

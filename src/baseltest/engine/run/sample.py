@@ -201,7 +201,7 @@ def _run_one_sample(
         evaluations.append((criterion.name, evaluation))
         trial_passed = trial_passed and evaluation.passed
         outcomes.extend(evaluation.outcomes)
-        if not evaluation.passed and evaluation.reason:
+        if evaluation.failed and evaluation.reason:
             failure_reasons.append((criterion.name, evaluation.reason))
     record = (
         SampleRecord(

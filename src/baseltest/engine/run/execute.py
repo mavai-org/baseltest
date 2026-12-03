@@ -89,6 +89,10 @@ def _attribute_failures(outcomes: list[_SampleOutcome]) -> tuple[FailureAttribut
     for outcome in sorted(outcomes, key=lambda o: o.ordinal):
         if outcome.trial_passed:
             continue
+        # A trial no criterion definitely failed is undecided, not failed:
+        # there is no failure to attribute.
+        if not any(evaluation.failed for _, evaluation in outcome.evaluations):
+            continue
         cause = next(
             (
                 evaluation.delivery_cause
@@ -172,17 +176,17 @@ def _reduce_samples(
     total_tokens = 0
     sample_records: list[SampleRecord] = []
     passing_durations_ms: list[int] = []
-    tick = {Outcome.PASSED: 0, Outcome.FAILED: 1, Outcome.SKIPPED: 2}
+    tick = {Outcome.PASSED: 0, Outcome.FAILED: 1, Outcome.SKIPPED: 2, Outcome.UNDECIDED: 3}
     for outcome in sorted(outcomes, key=lambda o: o.ordinal):
         for name, evaluation in outcome.evaluations:
             tallies[name].record(evaluation)
             per_check = counts[name]
             excerpts = dict(evaluation.subjects)
             for check, status in evaluation.outcomes:
-                row = per_check.setdefault((outcome.input_index, check), [0, 0, 0])
+                row = per_check.setdefault((outcome.input_index, check), [0, 0, 0, 0])
                 row[tick[status]] += 1
                 excerpt = excerpts.get(check)
-                if excerpt is not None and status is not Outcome.SKIPPED:
+                if excerpt is not None and status in (Outcome.PASSED, Outcome.FAILED):
                     value_tally = values[name].setdefault((outcome.input_index, check), {})
                     key = (excerpt, status is Outcome.PASSED)
                     value_tally[key] = value_tally.get(key, 0) + 1
@@ -257,6 +261,7 @@ def _standing(
         expected=descriptor.expected if descriptor is not None else None,
         observed=exemplars,
         elided=elided,
+        undecided=row[3],
     )
 
 

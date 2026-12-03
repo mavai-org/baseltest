@@ -15,11 +15,13 @@ from baseltest.contract import ServiceContract
 from baseltest.engine import RunKind, RunPlan
 
 from .._errors import ContractConfigurationError
+from .._judging import Judge
 from .._parser import ContractDeclaration
 from .._registry import Registry
 from .._schema_walk import validate_declared_paths
 from .._services import ServiceDefinition
 from ._baseline import BaselineContext, _empirical_criteria, _resolve_matching_baseline
+from ._judges import NO_JUDGES, resolve_judges
 from ._latency import _latency_bar
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
@@ -41,6 +43,8 @@ class Instantiation:
         baseline_context: The resolved baseline's context when empirical
             criteria were judged against one (the report's sizing
             disclosures read it); ``None`` otherwise.
+        judges: The judges the contract names, resolved, by service name;
+            empty for a contract with no judged form.
     """
 
     contract: ServiceContract[Any]
@@ -49,6 +53,7 @@ class Instantiation:
     service_provenance: dict[str, str]
     skipped: tuple[tuple[str, str], ...]
     baseline_context: BaselineContext | None
+    judges: Mapping[str, Judge] = NO_JUDGES
 
 
 def _refuse_unsized_zero_failures_test(
@@ -111,13 +116,14 @@ def instantiate(
     invoke = _splat_tuple_invoke(resolved)
     transforms = declaration.transforms
     views = _build_views(declaration, registry)
-    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry)
+    judges = resolve_judges(declaration, services)
+    expected = _expected_postconditions(declaration.expected_pairs, transforms, registry, judges)
 
     skipped: list[tuple[str, str]] = []
     if mode is RunKind.TEST:
         _refuse_unsized_zero_failures_test(declaration, samples)
         normative = [
-            _build_criterion(entry, declaration.confidence, expected, transforms, registry)
+            _build_criterion(entry, declaration.confidence, expected, transforms, registry, judges)
             for entry in declaration.criteria
             if not entry.is_empirical
         ]
@@ -143,6 +149,7 @@ def instantiate(
             expected,
             transforms,
             registry,
+            judges,
         )
         criteria = tuple(normative + empirical)
         if not criteria:
@@ -154,7 +161,7 @@ def instantiate(
             )
     else:
         criteria = tuple(
-            _build_criterion(entry, declaration.confidence, expected, transforms, registry)
+            _build_criterion(entry, declaration.confidence, expected, transforms, registry, judges)
             for entry in declaration.criteria
         )
         sizing = _resolve_run_size(mode, declaration.intent, samples, criteria)
@@ -183,4 +190,5 @@ def instantiate(
         service_provenance=service_provenance,
         skipped=tuple(skipped),
         baseline_context=baseline_context,
+        judges=judges,
     )

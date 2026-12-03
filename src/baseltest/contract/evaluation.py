@@ -18,7 +18,7 @@ from typing import Any
 
 from baseltest.statistics import proportion_standard_error, proportion_variance
 
-from .model import Criterion, DeliveryCause, TransformError
+from .model import Criterion, DeliveryCause, InstrumentDefectError, TransformError
 
 _TRANSFORM_REASON_PREFIX = "transform failed"
 
@@ -44,7 +44,12 @@ class Provenance(StrEnum):
 
 
 class Outcome(StrEnum):
-    """A postcondition's three-valued status within a trial.
+    """A postcondition's status within a trial.
+
+    ``UNDECIDED`` marks a postcondition that was evaluated and reached no
+    decision: a check that asks an instrument of its own, a judge, got no
+    usable answer. It neither held nor failed, and is never read as a
+    failure of the service.
 
     ``SKIPPED`` marks a postcondition left unevaluated because a view's
     transformation failed earlier in the same trial: the views cache would
@@ -58,6 +63,7 @@ class Outcome(StrEnum):
     PASSED = "passed"
     FAILED = "failed"
     SKIPPED = "skipped"
+    UNDECIDED = "undecided"
 
 
 class TrialDefectError(Exception):
@@ -174,8 +180,14 @@ class TrialEvaluation:
     Attributes:
         passed: Whether the response passed the criterion.
         reason: The failure reason on a fail (a view's transformation
-            failure, or the first postcondition that did not hold);
-            ``None`` on a pass.
+            failure, or the first postcondition that did not hold), or on
+            an undecided trial the first undecided check's reason; ``None``
+            on a pass.
+        undecided_cause: Why the trial is undecided for this criterion,
+            when it is: it has not definitely failed, and a check reached no
+            decision. ``passed`` is then ``False``, and the trial is evidence
+            about the instrument that did not answer, never about the
+            service. ``None`` on a pass and on a fail.
         axis: The :class:`FailureAxis` ``reason`` lies on; ``None`` on a
             pass. Stated, never parsed back out of ``reason``.
         delivery_cause: On a failed delivery, why it failed — and the
@@ -185,8 +197,7 @@ class TrialEvaluation:
             companion's (§1.4.5a) and a transport fact does not belong on
             it; the two fields are read together, never merged.
         outcomes: Per-postcondition ``(name, status)`` pairs in
-            declaration order, with the family's three-valued
-            :class:`Outcome` status.
+            declaration order, with the family's :class:`Outcome` status.
         subjects: Per evaluated postcondition, ``(name, excerpt)`` — a
             bounded excerpt of the projected subject the check judged.
             Skipped checks (an earlier transform failed) have no entry.
@@ -198,6 +209,13 @@ class TrialEvaluation:
     delivery_cause: DeliveryCause | None = None
     outcomes: tuple[tuple[str, Outcome], ...] = ()
     subjects: tuple[tuple[str, str], ...] = ()
+    undecided_cause: str | None = None
+
+    @property
+    def failed(self) -> bool:
+        """Whether the trial definitely failed the criterion: it neither
+        passed nor was left undecided."""
+        return not self.passed and self.undecided_cause is None
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,9 +249,17 @@ def evaluate_trial(
     them in declaration order to their named subjects; the criterion passes
     iff all hold. Every selected postcondition is evaluated (its outcome
     feeds result projections); the trial's ``reason`` is the first failure's.
+    A check that reaches no decision does not stop evaluation: later checks
+    still run, since a later failure makes the trial a fail. The trial's
+    result is a fail if a required check failed or the failed optional
+    checks exceed the slack; otherwise undecided if any check was
+    undecided; otherwise a pass.
     A :class:`TransformError` from a
     view's computation fails that postcondition and skips the rest — the
-    views cache would fail them all identically. Any other exception
+    views cache would fail them all identically. An
+    :class:`~baseltest.contract.InstrumentDefectError` — the test's own
+    instrument cannot be used as configured — passes through as it is, to
+    stop the run. Any other exception
     escaping a view's transformation or a postcondition's evaluation is a
     defect: it is wrapped in a :class:`TrialDefectError` carrying the criterion,
     postcondition, and view, and re-raised for the sampling loop to diagnose
@@ -244,6 +270,7 @@ def evaluate_trial(
     subjects: list[tuple[str, str]] = []
     first_required_reason: str | None = None
     first_optional_reason: str | None = None
+    first_undecided: tuple[str, str] | None = None
     failed_optional = 0
     postconditions = list(criterion.postconditions_for(context.index))
     for index, postcondition in enumerate(postconditions):
@@ -277,7 +304,9 @@ def evaluate_trial(
                 original=defect,
             ) from defect
         try:
-            result = postcondition.evaluate(subject)
+            result = postcondition.evaluate(subject, context.input)
+        except InstrumentDefectError:
+            raise
         except Exception as defect:
             raise TrialDefectError(
                 view=postcondition.view,
@@ -302,6 +331,13 @@ def evaluate_trial(
         )
         if result.passed:
             outcomes.append((postcondition.name, Outcome.PASSED))
+        elif result.undecided is not None:
+            # No decision is not a failure: it counts against no budget and
+            # stops nothing. It decides the trial only if nothing fails it.
+            outcomes.append((postcondition.name, Outcome.UNDECIDED))
+            if first_undecided is None:
+                reason = result.reason or f"postcondition {postcondition.name!r} undecided"
+                first_undecided = (result.undecided, reason)
         else:
             # Outcomes record what actually happened — a tolerated optional
             # failure is still FAILED here, so standings see reality, never
@@ -322,6 +358,15 @@ def evaluate_trial(
         trial_reason = first_required_reason
     elif over_budget:
         trial_reason = first_optional_reason
+    if trial_reason is None and first_undecided is not None:
+        cause, reason = first_undecided
+        return TrialEvaluation(
+            passed=False,
+            reason=reason,
+            outcomes=tuple(outcomes),
+            subjects=tuple(subjects),
+            undecided_cause=cause,
+        )
     return TrialEvaluation(
         passed=trial_reason is None,
         reason=trial_reason,
@@ -338,6 +383,10 @@ class CriterionTally:
     Attributes:
         successes: Trials on which the criterion passed.
         trials: Total trials evaluated.
+        undecided: Trials left undecided — neither passed nor failed. They
+            are in ``trials`` and in neither ``successes`` nor
+            ``failure_reasons``.
+        undecided_causes: Distribution of the undecided trials' causes.
         failure_reasons: Distribution of failure reasons over failed trials.
         failure_axes: The :class:`FailureAxis` each observed reason lies
             on. A reason has exactly one axis, so this is a lookup beside
@@ -352,6 +401,8 @@ class CriterionTally:
 
     successes: int = 0
     trials: int = 0
+    undecided: int = 0
+    undecided_causes: Counter[str] = field(default_factory=Counter)
     failure_reasons: Counter[str] = field(default_factory=Counter)
     failure_axes: dict[str, FailureAxis] = field(default_factory=dict)
     delivery_causes: dict[str, DeliveryCause] = field(default_factory=dict)
@@ -361,6 +412,9 @@ class CriterionTally:
         self.trials += 1
         if evaluation.passed:
             self.successes += 1
+        elif evaluation.undecided_cause is not None:
+            self.undecided += 1
+            self.undecided_causes[evaluation.undecided_cause] += 1
         else:
             reason = evaluation.reason or "unspecified"
             self.failure_reasons[reason] += 1
@@ -408,6 +462,7 @@ class PostconditionStanding:
         failed: Trials on which it did not.
         skipped: Trials on which it went unevaluated (an earlier transform
             failure, or an undelivered response).
+        undecided: Trials on which it was evaluated and reached no decision.
         optional: Whether the contract marks the check ``optional`` — stated
             with the tallies so every persisted standings shape can flag
             partial credit without consulting the contract.
@@ -432,11 +487,12 @@ class PostconditionStanding:
     expected: str | None = None
     observed: tuple[ObservedValue, ...] = ()
     elided: int = 0
+    undecided: int = 0
 
     @property
     def trials(self) -> int:
         """Trials this check was applicable to."""
-        return self.passed + self.failed + self.skipped
+        return self.passed + self.failed + self.skipped + self.undecided
 
     @property
     def observed_fraction(self) -> float:

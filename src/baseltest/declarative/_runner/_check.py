@@ -5,6 +5,7 @@ services file and bindings, and runs every load-time join (constructing the
 per-sample callable exactly as a run would) without invoking anything.
 """
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from baseltest.engine import RunKind
@@ -12,6 +13,7 @@ from baseltest.exploration import experiment_directory, exploration_stem
 
 from .._instantiate import instantiate
 from .._instantiate._service import _validate_inputs
+from .._judging import Judge
 from .._parser import load_contract
 from .._registrations import discover_registrations
 from .._registry import Bindings
@@ -49,11 +51,12 @@ def check(
     services = discover_services(contract_path, registry)
     # The baseline path, validated by the machinery a real run uses —
     # check and run cannot drift apart.
-    instantiate(declaration, services, registry, mode=RunKind.MEASURE, samples=1)
+    instantiation = instantiate(declaration, services, registry, mode=RunKind.MEASURE, samples=1)
     facts = [
         f"contract {declaration.contract!r}: {len(declaration.criteria)} criteria, "
         f"{len(declaration.inputs)} inputs"
     ]
+    facts.extend(_judge_facts(instantiation.judges))
     definition = services.get(declaration.service)
     if definition is None:
         facts.append(
@@ -96,6 +99,24 @@ def check(
         # though not a refusal: the run simply goes to its cap.
         facts.extend(note for entry in definition.optimizations for note in entry.notes)
     return tuple(facts)
+
+
+def _judge_facts(judges: Mapping[str, Judge]) -> list[str]:
+    """One line per judge the contract names: resolved, and on what instruction.
+
+    Resolution itself — an undeclared name, a service of another type, a
+    stock instruction used against its statement on the rubric — has
+    already been refused by the instantiation, exactly as a run would.
+    """
+    facts = []
+    for name, judge in judges.items():
+        instruction = (
+            f"stock instruction `{judge.stock.identifier}`"
+            if judge.stock is not None
+            else "its own instruction"
+        )
+        facts.append(f"judge {name!r}: resolved, on {instruction}")
+    return facts
 
 
 def _stale_artefact_advisory(

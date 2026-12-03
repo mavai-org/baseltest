@@ -21,8 +21,10 @@ from baseltest.baseline import (
 from baseltest.contract import BaselineCount, Criterion, Postcondition, ThresholdProvenance
 from baseltest.engine import inputs_fingerprint
 
+from .._judging import Judge
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._registry import Registry
+from ._judges import NO_JUDGES
 from ._postconditions import _build_criterion
 
 
@@ -97,9 +99,10 @@ def _judge_against_baseline(
     expected: Sequence[Postcondition],
     transforms: dict[str, str],
     registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> Criterion:
     """One empirical criterion made judgeable: it carries its baseline evidence."""
-    built = _build_criterion(entry, confidence, expected, transforms, registry)
+    built = _build_criterion(entry, confidence, expected, transforms, registry, judges)
     return _replace(
         built,
         baseline=BaselineCount(successes=evidence.successes, trials=evidence.trials),
@@ -116,6 +119,7 @@ def _empirical_criteria(
     expected: Sequence[Postcondition],
     transforms: dict[str, str],
     registry: Registry,
+    judges: Mapping[str, Judge] = NO_JUDGES,
 ) -> tuple[list[Criterion], list[tuple[str, str]], "BaselineContext | None"]:
     """Judge every declared empirical criterion against the resolved baseline.
 
@@ -144,6 +148,7 @@ def _empirical_criteria(
                 expected,
                 transforms,
                 registry,
+                judges,
             )
         )
     context = None
