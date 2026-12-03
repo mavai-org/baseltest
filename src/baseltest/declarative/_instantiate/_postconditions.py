@@ -255,11 +255,13 @@ def _dispatch_on_input(input_index: int, inner: Postcondition) -> Postcondition:
         # forbids input-derived key content (the input list is the
         # developer's own; the index is the reference).
         reason = result.reason or f"postcondition {inner.name!r} not satisfied"
-        if result.undecided is not None:
-            return PostconditionResult.no_decision(
-                result.undecided, f"input {input_index}: {reason}"
-            )
-        return PostconditionResult.failed(f"input {input_index}: {reason}")
+        return PostconditionResult(
+            passed=False,
+            reason=f"input {input_index}: {reason}",
+            undecided=result.undecided,
+            judge_report=result.judge_report,
+            defect=result.defect,
+        )
 
     return Postcondition(
         name=per_input_name(inner.name, input_index),
@@ -271,6 +273,7 @@ def _dispatch_on_input(input_index: int, inner: Postcondition) -> Postcondition:
         form=inner.form,
         expected=inner.expected,
         takes_input=True,
+        judge=inner.judge,
     )
 
 

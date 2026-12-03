@@ -17,14 +17,18 @@ from datetime import UTC, datetime
 from typing import Any
 
 from baseltest.contract import (
+    Criterion,
     CriterionTally,
     FailureKind,
+    JudgeCall,
+    JudgeReference,
     ObservedValue,
     Outcome,
     Postcondition,
     PostconditionStanding,
     Provenance,
     ServiceContract,
+    UndecidedCause,
 )
 from baseltest.statistics import compose_overall_verdict
 
@@ -36,9 +40,14 @@ from .judge import _judge
 from .model import (
     CriterionResult,
     FailureAttribution,
+    JudgeActivity,
+    JudgeError,
+    JudgeFailedTrial,
     RunPlan,
     RunResult,
+    RunStop,
     SampleRecord,
+    StopReason,
 )
 from .sample import _run_one_sample, _SampleOutcome
 
@@ -55,12 +64,19 @@ def _run_samples(
     order-independent, a bounded-parallel executor could replace this loop
     without touching either. ``on_sample`` observes completions for progress
     display and can never alter the run.
+
+    A sample on which an instrument of the test could not be used as
+    configured is the run's last: no later sample could fare better, so the
+    loop stops there rather than spend the service's budget.
     """
     outcomes: list[_SampleOutcome] = []
     for ordinal in range(plan.samples):
-        outcomes.append(_run_one_sample(contract, ordinal, plan.inputs, record_samples))
+        outcome = _run_one_sample(contract, ordinal, plan.inputs, record_samples)
+        outcomes.append(outcome)
         if on_sample is not None:
             on_sample(ordinal + 1, plan.samples)
+        if outcome.defect is not None:
+            break
     return outcomes
 
 
@@ -177,14 +193,19 @@ def _reduce_samples(
     sample_records: list[SampleRecord] = []
     passing_durations_ms: list[int] = []
     tick = {Outcome.PASSED: 0, Outcome.FAILED: 1, Outcome.SKIPPED: 2, Outcome.UNDECIDED: 3}
+    cause_tick = {UndecidedCause.CANNOT_JUDGE: 4, UndecidedCause.JUDGE_UNDELIVERED: 5}
     for outcome in sorted(outcomes, key=lambda o: o.ordinal):
         for name, evaluation in outcome.evaluations:
             tallies[name].record(evaluation)
             per_check = counts[name]
             excerpts = dict(evaluation.subjects)
+            causes = {call.postcondition: call.undecided_cause for call in evaluation.judge_calls}
             for check, status in evaluation.outcomes:
-                row = per_check.setdefault((outcome.input_index, check), [0, 0, 0, 0])
+                row = per_check.setdefault((outcome.input_index, check), [0, 0, 0, 0, 0, 0])
                 row[tick[status]] += 1
+                cause = causes.get(check)
+                if status is Outcome.UNDECIDED and cause in cause_tick:
+                    row[cause_tick[UndecidedCause(cause)]] += 1
                 excerpt = excerpts.get(check)
                 if excerpt is not None and status in (Outcome.PASSED, Outcome.FAILED):
                     value_tally = values[name].setdefault((outcome.input_index, check), {})
@@ -262,6 +283,129 @@ def _standing(
         observed=exemplars,
         elided=elided,
         undecided=row[3],
+        cannot_judge=row[4],
+        judge_undelivered=row[5],
+    )
+
+
+# How many failed judge requests, and how many trials a judge failed, a
+# criterion's record states in full; the remainder is elided with its count.
+_JUDGE_ERROR_CAP = 3
+_JUDGE_FAILED_TRIAL_CAP = 3
+
+
+def _judge_activity(
+    criterion: Criterion, outcomes: list[_SampleOutcome]
+) -> tuple[JudgeActivity, ...]:
+    """What each judge the criterion names did over the run.
+
+    Folded in ascending sample ordinal over the same outcomes the tallies
+    are, so it is order-independent. A judge's counts cover every trial one
+    of its checks applied to, the ones it was not asked about included: a
+    check recorded skipped — the trial had already definitely failed, or
+    the service delivered nothing — counts ``skipped`` for its judge.
+    """
+    asked_by = {
+        check.name: check.judge for check in criterion.postconditions if check.judge is not None
+    }
+    judges: dict[str, JudgeReference] = {}
+    for reference in asked_by.values():
+        judges.setdefault(reference.name, reference)
+    if not judges:
+        return ()
+    counts = {name: Counter[str]() for name in judges}
+    by_cause = {name: Counter[str]() for name in judges}
+    retries = dict.fromkeys(judges, 0)
+    errors: dict[str, list[JudgeError]] = {name: [] for name in judges}
+    failed: dict[str, list[JudgeFailedTrial]] = {name: [] for name in judges}
+    for outcome in sorted(outcomes, key=lambda o: o.ordinal):
+        for criterion_name, evaluation in outcome.evaluations:
+            if criterion_name != criterion.name:
+                continue
+            for check, status in evaluation.outcomes:
+                if status is Outcome.SKIPPED and check in asked_by:
+                    counts[asked_by[check].name]["skipped"] += 1
+            for call in evaluation.judge_calls:
+                name = call.judge.name
+                counts[name][_judge_count(call)] += 1
+                report = call.report
+                if report is None:
+                    continue
+                retries[name] += report.attempts - 1
+                if call.outcome is Outcome.FAILED:
+                    failed[name].append(
+                        JudgeFailedTrial(
+                            trial=outcome.ordinal,
+                            input_index=outcome.input_index,
+                            reasoning=report.reasoning or "",
+                        )
+                    )
+                if call.undecided_cause == UndecidedCause.JUDGE_UNDELIVERED:
+                    if report.delivery_cause is not None:
+                        by_cause[name][report.delivery_cause] += 1
+                    errors[name].append(
+                        JudgeError(
+                            trial=outcome.ordinal,
+                            message=report.message or "no usable judgement arrived",
+                            status=report.status,
+                        )
+                    )
+    return tuple(
+        JudgeActivity(
+            name=name,
+            fingerprint=reference.fingerprint,
+            passed=counts[name]["passed"],
+            failed=counts[name]["failed"],
+            cannot_judge=counts[name]["cannot-judge"],
+            undelivered=counts[name]["undelivered"],
+            skipped=counts[name]["skipped"],
+            retries=retries[name] if reference.declares_retry else None,
+            undelivered_by_cause=tuple(sorted(by_cause[name].items())),
+            errors=tuple(errors[name][:_JUDGE_ERROR_CAP]),
+            errors_elided=max(0, len(errors[name]) - _JUDGE_ERROR_CAP),
+            failed_trials=tuple(failed[name][:_JUDGE_FAILED_TRIAL_CAP]),
+            failed_elided=max(0, len(failed[name]) - _JUDGE_FAILED_TRIAL_CAP),
+        )
+        for name, reference in judges.items()
+    )
+
+
+def _judge_count(call: JudgeCall) -> str:
+    """Which of a judge's counts one request falls under."""
+    if call.outcome is Outcome.PASSED:
+        return "passed"
+    if call.outcome is Outcome.FAILED:
+        return "failed"
+    if call.undecided_cause == UndecidedCause.CANNOT_JUDGE:
+        return "cannot-judge"
+    return "undelivered"
+
+
+def _stop(outcomes: list[_SampleOutcome]) -> RunStop | None:
+    """Why the run stopped early, when its last sample carries a defect.
+
+    The reason names the instrument, the status and the provider's own
+    message. Only a judge's defect is recorded as a stop: no other
+    instrument makes requests of its own today.
+    """
+    last = outcomes[-1]
+    if last.defect is None:
+        return None
+    calls = [call for _name, evaluation in last.evaluations for call in evaluation.judge_calls]
+    if not calls:
+        return None
+    call = calls[-1]
+    report = call.report
+    parts = [f"judge {call.judge.name}"]
+    if report is not None and report.status is not None:
+        parts.append(f"HTTP {report.status}")
+    if report is not None and report.message:
+        parts.append(report.message)
+    return RunStop(
+        reason=StopReason.JUDGE_DEFECT,
+        instrument=call.judge.name,
+        detail=": ".join(parts),
+        samples_executed=len(outcomes),
     )
 
 
@@ -282,6 +426,13 @@ def execute(
     (input index, per-postcondition outcomes, invocation duration,
     response content) lands on the result — the raw material of the
     exploration artefacts' result projections.
+
+    Raises:
+        InstrumentDefectError: An instrument of the test — a judge — could
+            not be used as configured. The run stopped on that sample, with
+            no verdict. The error's ``stopped_run`` is the run so far: every
+            criterion's counts, undecided for the sample it stopped on, and
+            the reason it stopped.
     """
     _preflight(contract, plan)
     started_at = datetime.now(tz=UTC)
@@ -296,10 +447,44 @@ def execute(
         total_tokens,
     ) = _reduce_samples(contract, outcomes)
 
+    overall_undecided = sum(1 for outcome in outcomes if outcome.undecided)
+    defect = outcomes[-1].defect
+    if defect is not None:
+        # A stopped run decides nothing: its criteria carry their counts so
+        # far, and the reason it stopped travels on the error that stopped it.
+        defect.stopped_run = RunResult(
+            contract_id=contract.contract_id,
+            kind=plan.kind,
+            plan=plan,
+            criterion_results=tuple(
+                CriterionResult(
+                    criterion=criterion,
+                    tally=tallies[criterion.name],
+                    lower_bound=None,
+                    decision=None,
+                    standings=standings[criterion.name],
+                    judges=_judge_activity(criterion, outcomes),
+                )
+                for criterion in contract.criteria
+            ),
+            overall=None,
+            started_at=started_at,
+            finished_at=finished_at,
+            inputs_identity=inputs_fingerprint(plan.inputs),
+            overall_successes=overall_successes,
+            samples=sample_records,
+            total_tokens=total_tokens,
+            failure_attribution=_attribute_failures(outcomes),
+            later_attempts=_later_attempts(outcomes),
+            overall_undecided=overall_undecided,
+            stop=_stop(outcomes),
+        )
+        raise defect
+
     results = []
     for criterion in contract.criteria:
         tally = tallies[criterion.name]
-        bound, decision, power = _judge(criterion, tally, plan.intent)
+        bound, decision, power, both_ways = _judge(criterion, tally, plan.intent)
         results.append(
             CriterionResult(
                 criterion=criterion,
@@ -308,6 +493,8 @@ def execute(
                 decision=decision,
                 standings=standings[criterion.name],
                 power=power,
+                both_ways=both_ways,
+                judges=_judge_activity(criterion, outcomes),
             )
         )
     latency_evaluation = None
@@ -347,4 +534,5 @@ def execute(
         total_tokens=total_tokens,
         failure_attribution=_attribute_failures(outcomes),
         later_attempts=_later_attempts(outcomes),
+        overall_undecided=overall_undecided,
     )

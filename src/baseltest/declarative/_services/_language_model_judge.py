@@ -196,6 +196,7 @@ def build_judge(name: str, parameters: JudgeParameters) -> Judge:
         fingerprint=judge_fingerprint(parameters),
         ask=ask,
         stock=parameters.stock_instruction,
+        declares_retry=parameters.model.retry is not None,
     )
 
 

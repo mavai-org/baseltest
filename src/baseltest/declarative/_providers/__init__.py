@@ -271,6 +271,7 @@ def build_invoker(
                         f"service was rate limited: {provider.name} answered "
                         f"HTTP {error.code} at {endpoint}{said}",
                         DeliveryCause.RATE_LIMITED,
+                        status=error.code,
                     ),
                     retryable=True,
                     retry_after_ms=asked_wait,
@@ -288,6 +289,7 @@ def build_invoker(
                         DeliveryCause.PEER_TIMEOUT
                         if error.code == _GATEWAY_TIMEOUT
                         else DeliveryCause.SERVER_ERROR,
+                        status=error.code,
                     ),
                     retryable=True,
                     retry_after_ms=asked_wait,

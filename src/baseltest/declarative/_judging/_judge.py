@@ -16,8 +16,10 @@ from typing import Any
 from baseltest.contract import (
     DeliveryCause,
     InstrumentDefectError,
+    JudgeReference,
     Reply,
     ServiceDeliveryError,
+    UndecidedCause,
 )
 
 from .._providers import ProviderResponseError
@@ -38,17 +40,6 @@ class JudgementVerdict(StrEnum):
     CANNOT_JUDGE = "cannot-judge"
 
 
-class UndecidedCause(StrEnum):
-    """Why a judged trial is undecided.
-
-    ``CANNOT_JUDGE``: the judge answered that the material does not allow a
-    decision. ``JUDGE_UNDELIVERED``: no usable judgement arrived.
-    """
-
-    CANNOT_JUDGE = "cannot-judge"
-    JUDGE_UNDELIVERED = "judge-undelivered"
-
-
 @dataclass(frozen=True, slots=True)
 class Judgement:
     """The outcome of one judge request.
@@ -61,7 +52,8 @@ class Judgement:
             answer that cannot be read as a judgement, the delivery cause.
             ``None`` for a request the provider rejected: a rejection has
             no cause in the delivery vocabulary, and none is invented.
-        status: The HTTP status of a rejected request.
+        status: The HTTP status of a rejected request, or of a failed
+            delivery the provider answered with one.
         message: What went wrong, for a reader, when no judgement arrived.
         attempts: How many requests were made, under the judge's declared
             retry policy.
@@ -153,6 +145,7 @@ class Judge:
         fingerprint: The judge's identity over what determines a
             judgement's content.
         stock: The stock instruction the judge runs on, when it runs on one.
+        declares_retry: Whether the judge declares a retry policy.
 
     A judge remembers one thing across a run: whether it has yet returned an
     answer. Its first answer serves as the check of its configuration, so a
@@ -166,12 +159,21 @@ class Judge:
         fingerprint: str,
         ask: Callable[[str], str | Reply],
         stock: StockInstruction | None = None,
+        declares_retry: bool = False,
     ) -> None:
         self.name = name
         self.fingerprint = fingerprint
         self.stock = stock
+        self.declares_retry = declares_retry
         self._ask = ask
         self._answered = False
+
+    @property
+    def reference(self) -> JudgeReference:
+        """The judge as a run's records name it."""
+        return JudgeReference(
+            name=self.name, fingerprint=self.fingerprint, declares_retry=self.declares_retry
+        )
 
     def judge(self, input_value: Any, response: Any, rubric: str | None = None) -> Judgement:
         """Ask for one judgement of ``response``, given the input that produced it.
@@ -186,6 +188,7 @@ class Judge:
             return Judgement(
                 verdict=None,
                 delivery_cause=failure.cause,
+                status=failure.status,
                 message=str(failure),
                 attempts=failure.attempts,
             )

@@ -116,7 +116,9 @@ def _judge_against_baseline(
     built = _build_criterion(entry, confidence, expected, transforms, registry, judges)
     return _replace(
         built,
-        baseline=BaselineCount(successes=evidence.successes, trials=evidence.trials),
+        baseline=BaselineCount(
+            successes=evidence.successes, trials=evidence.trials, undecided=evidence.undecided
+        ),
         design_alternative_rate=design_alternative_rate,
         provenance=ThresholdProvenance(origin="empirical", contract_ref=stored.path.name),
     )

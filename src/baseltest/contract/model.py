@@ -18,6 +18,7 @@ from baseltest.statistics import (
 )
 
 from .errors import BaseltestError
+from .errors import InstrumentDefectError as InstrumentDefectError
 from .postconditions import Postcondition
 from .reply import Reply
 
@@ -115,26 +116,24 @@ class ServiceDeliveryError(BaseltestError):
     up: one unless the service declares a retry policy, in which case the
     whole call, every attempt included, is the one sample.
 
+    ``status`` is the HTTP status the service answered with, when the
+    failure was an answer: stated beside the cause, never instead of it.
+
     Reserve other exceptions for genuine defects (misconfiguration, a bug
     in a binding) — those still abort the run.
     """
 
-    def __init__(self, message: str, cause: DeliveryCause | None = None, attempts: int = 1) -> None:
+    def __init__(
+        self,
+        message: str,
+        cause: DeliveryCause | None = None,
+        attempts: int = 1,
+        status: int | None = None,
+    ) -> None:
         self.cause = cause
         self.attempts = attempts
+        self.status = status
         super().__init__(message)
-
-
-class InstrumentDefectError(BaseltestError):
-    """An instrument of the test itself cannot be used as configured.
-
-    Raised from a postcondition whose evaluation depends on machinery of
-    its own — a judge that cannot be reached with its credentials — when no
-    later trial could fare better. It says nothing about the service under
-    test: the run stops with no verdict, and the error names the instrument
-    and what refused it. Evaluation lets it through as it is, rather than
-    diagnosing it as a bug in a check.
-    """
 
 
 class MediaKind(StrEnum):
@@ -280,10 +279,14 @@ class BaselineCount:
     Attributes:
         successes: ``K_b``, the baseline samples that passed the criterion.
         trials: ``n_b``, the baseline run's sample size — every trial counts.
+        undecided: The baseline samples on which a judge gave no verdict:
+            neither passed nor failed, and counted among neither. Zero for a
+            criterion no judge decides.
     """
 
     successes: int
     trials: int
+    undecided: int = 0
 
     def __post_init__(self) -> None:
         if self.trials <= 0:
@@ -292,10 +295,16 @@ class BaselineCount:
             raise ValueError(
                 f"baseline successes must be in 0..{self.trials}, got {self.successes}"
             )
+        if not 0 <= self.undecided <= self.trials - self.successes:
+            raise ValueError(
+                f"baseline undecided must be in 0..{self.trials - self.successes}, "
+                f"got {self.undecided}"
+            )
 
     @property
     def rate(self) -> float:
-        """The baseline's observed rate ``K_b / n_b``."""
+        """The baseline's observed rate ``K_b / n_b``: with undecided
+        samples, the rate with those counted as not passed."""
         return self.successes / self.trials
 
 

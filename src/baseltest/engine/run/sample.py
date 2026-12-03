@@ -16,6 +16,7 @@ from baseltest.contract import (
     Criterion,
     DeliveryCause,
     EvaluationContext,
+    InstrumentDefectError,
     Outcome,
     ServiceContract,
     ServiceDeliveryError,
@@ -53,6 +54,16 @@ class _SampleOutcome:
     # Requests the invocation made: one unless the service declares a retry
     # policy and an earlier attempt failed to deliver.
     attempts: int = 1
+    # An instrument of the test could not be used as configured on this
+    # sample: the run stops once the sample is recorded.
+    defect: InstrumentDefectError | None = None
+
+    @property
+    def undecided(self) -> bool:
+        """Whether no criterion failed this sample and one left it undecided."""
+        return not self.trial_passed and not any(
+            evaluation.failed for _name, evaluation in self.evaluations
+        )
 
 
 def _skipped_outcomes(criterion: Criterion, input_index: int) -> tuple[tuple[str, Outcome], ...]:
@@ -144,6 +155,14 @@ def _run_one_sample(
     nothing, reads no shared state, and returns everything the funnel needs.
     An anticipated failed delivery becomes a failed outcome; a genuine defect
     (a bug in the testing machinery) is diagnosed and re-raised to abort.
+
+    The clock runs around the service's invocation alone. Nothing evaluated
+    afterwards counts towards the sample's duration: no check, and no
+    request a check makes to a judge, with its retries and waits.
+
+    When a check reports that its instrument cannot be used as configured,
+    the sample ends there: the criteria after that check's are not
+    evaluated, and the outcome carries the defect for the loop to stop on.
     """
     input_index = ordinal % len(inputs)
     context = EvaluationContext(index=input_index, input=inputs[input_index])
@@ -180,6 +199,7 @@ def _run_one_sample(
     outcomes: list[tuple[str, Outcome]] = []
     failure_reasons: list[tuple[str, str]] = []
     trial_passed = True
+    stopped_by: InstrumentDefectError | None = None
     for criterion in contract.criteria:
         try:
             evaluation = evaluate_trial(criterion, views, context)
@@ -203,6 +223,9 @@ def _run_one_sample(
         outcomes.extend(evaluation.outcomes)
         if evaluation.failed and evaluation.reason:
             failure_reasons.append((criterion.name, evaluation.reason))
+        if evaluation.defect is not None:
+            stopped_by = evaluation.defect
+            break
     record = (
         SampleRecord(
             input_index=context.index,
@@ -211,6 +234,7 @@ def _run_one_sample(
             content=response,
             passed=trial_passed,
             failure_reasons=tuple(failure_reasons),
+            undecided=not trial_passed and not any(e.failed for _name, e in evaluations),
         )
         if record_samples
         else None
@@ -224,4 +248,5 @@ def _run_one_sample(
         record=record,
         tokens=tokens,
         attempts=attempts,
+        defect=stopped_by,
     )

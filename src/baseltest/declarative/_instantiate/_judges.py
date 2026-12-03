@@ -13,10 +13,10 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-from baseltest.contract import Postcondition, PostconditionResult
+from baseltest.contract import JudgeReport, Postcondition, PostconditionResult, UndecidedCause
 
 from .._errors import ContractConfigurationError
-from .._judging import Judge, JudgementVerdict, RubricUse
+from .._judging import Judge, JudgeDefectError, Judgement, JudgementVerdict, RubricUse
 from .._parser import ContractDeclaration, Form, FormDeclaration
 from .._services import (
     JUDGE_TYPE_NAME,
@@ -205,7 +205,10 @@ def judged_postcondition(
 
     The check holds on ``pass`` and fails on ``fail``. When no judgement
     arrives, or the judge answers ``cannot-judge``, the check is undecided:
-    never a failure of the service.
+    never a failure of the service. Every result carries what the request
+    came to — the judge's reasoning, or why no judgement arrived — for the
+    run's records. A judge that cannot be used as configured leaves the
+    check undecided and carries the defect, on which the run stops.
 
     ``selection`` is the compiled path — language, expression, compiled
     form, and whether the view's value type is verified per trial — or
@@ -222,12 +225,26 @@ def judged_postcondition(
             if isinstance(selected, PostconditionResult):
                 return selected
             subject = obtained = selected[0] if len(selected) == 1 else selected
-        judgement = judge.judge(driving_input, subject, rubric)
+        try:
+            judgement = judge.judge(driving_input, subject, rubric)
+        except JudgeDefectError as defect:
+            return PostconditionResult(
+                passed=False,
+                reason=f"judge {judge.name!r}: cannot be used as configured",
+                obtained=obtained,
+                undecided=UndecidedCause.JUDGE_UNDELIVERED.value,
+                judge_report=JudgeReport(status=defect.status, message=defect.detail),
+                defect=defect,
+            )
+        report = _report(judgement)
         if judgement.verdict is JudgementVerdict.PASS:
-            return PostconditionResult(passed=True, obtained=obtained)
+            return PostconditionResult(passed=True, obtained=obtained, judge_report=report)
         if judgement.verdict is JudgementVerdict.FAIL:
             return PostconditionResult(
-                passed=False, reason=f"judge {judge.name!r} answered fail", obtained=obtained
+                passed=False,
+                reason=f"judge {judge.name!r} answered fail",
+                obtained=obtained,
+                judge_report=report,
             )
         cause = judgement.undecided_cause
         assert cause is not None
@@ -236,6 +253,7 @@ def judged_postcondition(
             reason=f"judge {judge.name!r}: {cause.value}",
             obtained=obtained,
             undecided=cause.value,
+            judge_report=report,
         )
 
     name = f"judge {judge.name}"
@@ -247,4 +265,18 @@ def judged_postcondition(
         form="judge",
         expected=judge.name,
         takes_input=True,
+        judge=judge.reference,
+    )
+
+
+def _report(judgement: Judgement) -> JudgeReport:
+    """What one judge request came to, as the run's records keep it."""
+    return JudgeReport(
+        reasoning=judgement.reasoning,
+        delivery_cause=(
+            judgement.delivery_cause.value if judgement.delivery_cause is not None else None
+        ),
+        status=judgement.status,
+        message=judgement.message,
+        attempts=judgement.attempts,
     )

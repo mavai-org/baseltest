@@ -12,12 +12,13 @@ The answer, the request layout and the stock texts are specified once for
 the whole framework family and shipped here byte-identical (`_material`).
 """
 
+from baseltest.contract import UndecidedCause
+
 from ._judge import (
     Judge,
     JudgeDefectError,
     Judgement,
     JudgementVerdict,
-    UndecidedCause,
     read_judgement,
 )
 from ._material import (
