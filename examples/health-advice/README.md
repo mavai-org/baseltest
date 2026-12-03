@@ -76,10 +76,10 @@ An input with no rubric is not put to that judge.
 | The judge answers | The trial                                                             |
 |-------------------|-----------------------------------------------------------------------|
 | pass              | passes that check                                                     |
-| fail              | fails it; the judge's explanation is the failure reason               |
+| fail              | fails it; the judge's reasoning is reported with the verdict          |
 | cannot-judge      | is **undecided**: it counts neither for the service nor against it     |
 
-A judge that cannot be reached, or whose reply cannot be read, also leaves the trial undecided. Undecided trials are reported as their own count, so a flaky judge never passes or fails the service quietly.
+A judge that cannot be reached, or whose reply cannot be read, also leaves the trial undecided. Undecided trials are reported as their own count, so a flaky judge never passes or fails the service quietly. A criterion with undecided trials is decided twice, with them counted as failures and as passes; where the two disagree it is INCONCLUSIVE, and the report names the judge. A judge that cannot be used at all as configured, a wrong key or an unknown model, stops the run with no verdict.
 
 ## The judge is part of the evidence
 
