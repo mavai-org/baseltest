@@ -123,6 +123,17 @@ def _attribute_failures(outcomes: list[_SampleOutcome]) -> tuple[FailureAttribut
     )
 
 
+def _later_attempts(outcomes: list[_SampleOutcome]) -> tuple[tuple[int, int], ...]:
+    """The trials that needed more than one request, by how many they made.
+
+    ``(attempts, trials)`` pairs in ascending attempts, for attempts of two
+    or more only: a run with no retried trial states nothing. The
+    first-attempt success rate follows from these and the sample count.
+    """
+    counts = Counter(outcome.attempts for outcome in outcomes if outcome.attempts > 1)
+    return tuple(sorted(counts.items()))
+
+
 def _reduce_samples(
     contract: ServiceContract[Any], outcomes: list[_SampleOutcome]
 ) -> tuple[
@@ -330,4 +341,5 @@ def execute(
         samples=sample_records,
         total_tokens=total_tokens,
         failure_attribution=_attribute_failures(outcomes),
+        later_attempts=_later_attempts(outcomes),
     )

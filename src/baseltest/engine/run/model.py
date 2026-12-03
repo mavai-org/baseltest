@@ -255,6 +255,10 @@ class RunResult:
     # Per-trial first-failure attribution over the whole run, in a
     # deterministic order; empty when every trial passed.
     failure_attribution: tuple[FailureAttribution, ...] = ()
+    # Trials that needed more than one request under the service's declared
+    # retry policy: (attempts, trials) pairs, ascending; empty when every
+    # trial was answered, or failed, on its first request.
+    later_attempts: tuple[tuple[int, int], ...] = ()
     latency: "LatencyEvaluation | None" = None
 
     @property

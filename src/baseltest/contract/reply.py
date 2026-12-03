@@ -23,11 +23,15 @@ class Reply:
             string response.
         input_tokens: Tokens the request consumed, when reported.
         output_tokens: Tokens the response produced, when reported.
+        attempts: How many requests the invocation made to obtain this
+            reply: one unless the service declares a retry policy and an
+            earlier attempt failed to deliver.
     """
 
     text: str
     input_tokens: int | None = None
     output_tokens: int | None = None
+    attempts: int = 1
 
     @property
     def total_tokens(self) -> int | None:

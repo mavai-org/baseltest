@@ -33,13 +33,17 @@ def _references_a_file(value: dict[str, Any], kind: FileValueKind) -> bool:
     """Whether a mapping-valued entry is a ``{file:}`` reference rather than
     an inline value.
 
-    A text key's inline value is a string, so a mapping there can only be
-    the file form — malformed spellings included, which keeps their
-    refusal specific. A mapping key's inline value is itself a mapping,
-    so only the sole-``file`` spelling is the reference; anything else is
-    the value written inline.
+    A text key's inline value is a string, so a mapping there is the file
+    form — malformed spellings included, which keeps their refusal
+    specific — unless it is the ``{stock: <identifier>}`` form, which names
+    a text shipped with the reader and is the type's own to resolve or
+    refuse. A mapping key's inline value is itself a mapping, so only the
+    sole-``file`` spelling is the reference; anything else is the value
+    written inline.
     """
-    return kind is FileValueKind.TEXT or set(value) == {"file"}
+    if kind is FileValueKind.TEXT:
+        return "stock" not in value
+    return set(value) == {"file"}
 
 
 def _parsed_mapping(text: str, resolved: Path, location: str) -> dict[str, Any]:

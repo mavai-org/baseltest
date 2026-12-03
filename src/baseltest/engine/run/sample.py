@@ -50,6 +50,9 @@ class _SampleOutcome:
     # Reported token usage for this sample's exchange, when the service
     # replied with a usage-bearing Reply; None for string responses.
     tokens: int | None = None
+    # Requests the invocation made: one unless the service declares a retry
+    # policy and an earlier attempt failed to deliver.
+    attempts: int = 1
 
 
 def _skipped_outcomes(criterion: Criterion, input_index: int) -> tuple[tuple[str, Outcome], ...]:
@@ -90,6 +93,7 @@ def _failed_delivery_outcome(
     reason: str,
     cause: DeliveryCause | None,
     record_samples: bool,
+    attempts: int = 1,
 ) -> _SampleOutcome:
     """An anticipated failed delivery as a sample outcome: every criterion
     counts it a failure with the delivery cause as its reason.
@@ -123,6 +127,7 @@ def _failed_delivery_outcome(
         trial_passed=False,
         duration_ms=duration_ms,
         record=record,
+        attempts=attempts,
     )
 
 
@@ -159,13 +164,16 @@ def _run_one_sample(
             str(failure),
             failure.cause,
             record_samples,
+            failure.attempts,
         )
     duration_ms = round((time.perf_counter() - invoked_at) * 1000)
     # The usage-bearing reply seam: the text flows on exactly as a bare
     # string response; the token counts land on the sample outcome.
     tokens: int | None = None
+    attempts = 1
     if isinstance(response, Reply):
         tokens = response.total_tokens
+        attempts = response.attempts
         response = response.text
     views = TrialViews(response, contract.views)  # one cache per trial, all criteria
     evaluations: list[tuple[str, TrialEvaluation]] = []
@@ -215,4 +223,5 @@ def _run_one_sample(
         duration_ms=duration_ms,
         record=record,
         tokens=tokens,
+        attempts=attempts,
     )

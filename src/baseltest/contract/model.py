@@ -83,13 +83,16 @@ class DeliveryCause(StrEnum):
     deadline of its own may claim; ``PEER_TIMEOUT`` says the peer stated
     that it did. The same elapsed seconds, and two different facts about
     who gave up — which is why one ``timeout`` token would have been a
-    place for them to be confused.
+    place for them to be confused. ``RATE_LIMITED`` says the peer refused
+    the request for arriving too soon after others (HTTP 429): the request
+    was sound and the service did not deliver.
     """
 
     UNREACHABLE = "unreachable"
     CLIENT_DEADLINE = "client-deadline"
     PEER_TIMEOUT = "peer-timeout"
     SERVER_ERROR = "server-error"
+    RATE_LIMITED = "rate-limited"
     UNUSABLE_RESPONSE = "unusable-response"
 
 
@@ -108,13 +111,30 @@ class ServiceDeliveryError(BaseltestError):
     leave it unstated, and unstated is what the artefact then says — the
     framework never guesses which cause a message describes.
 
+    ``attempts`` is how many requests the invocation made before giving
+    up: one unless the service declares a retry policy, in which case the
+    whole call, every attempt included, is the one sample.
+
     Reserve other exceptions for genuine defects (misconfiguration, a bug
     in a binding) — those still abort the run.
     """
 
-    def __init__(self, message: str, cause: DeliveryCause | None = None) -> None:
+    def __init__(self, message: str, cause: DeliveryCause | None = None, attempts: int = 1) -> None:
         self.cause = cause
+        self.attempts = attempts
         super().__init__(message)
+
+
+class InstrumentDefectError(BaseltestError):
+    """An instrument of the test itself cannot be used as configured.
+
+    Raised from a postcondition whose evaluation depends on machinery of
+    its own — a judge that cannot be reached with its credentials — when no
+    later trial could fare better. It says nothing about the service under
+    test: the run stops with no verdict, and the error names the instrument
+    and what refused it. Evaluation lets it through as it is, rather than
+    diagnosing it as a bug in a check.
+    """
 
 
 class MediaKind(StrEnum):
