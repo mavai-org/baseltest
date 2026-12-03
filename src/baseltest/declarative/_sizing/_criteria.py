@@ -13,6 +13,7 @@ from baseltest.baseline import BaselineResolution, StoredBaseline, resolve_basel
 from baseltest.engine import inputs_fingerprint
 from baseltest.statistics import alpha_from_confidence, check_feasibility
 
+from .._instantiate import judge_covariates
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._services import ServiceDefinition
 from ._model import _EmpiricalCriterion, _UnsizeableCriterion
@@ -54,7 +55,7 @@ def resolve_contract_baseline(
         declaration.contract,
         declaration.service,
         inputs_fingerprint(declaration.inputs),
-        dict(service_provenance),
+        {**service_provenance, **judge_covariates(declaration, services)},
     )
 
 

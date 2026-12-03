@@ -21,7 +21,7 @@ from .._registry import Registry
 from .._schema_walk import validate_declared_paths
 from .._services import ServiceDefinition
 from ._baseline import BaselineContext, _empirical_criteria, _resolve_matching_baseline
-from ._judges import NO_JUDGES, resolve_judges
+from ._judges import NO_JUDGES, judge_covariates, resolve_judges
 from ._latency import _latency_bar
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
@@ -117,6 +117,9 @@ def instantiate(
     transforms = declaration.transforms
     views = _build_views(declaration, registry)
     judges = resolve_judges(declaration, services)
+    # Every judge the contract names is part of what is measured: one
+    # identity entry per judge, matched against a baseline like any other.
+    service_provenance = {**service_provenance, **judge_covariates(declaration, services)}
     expected = _expected_postconditions(declaration.expected_pairs, transforms, registry, judges)
 
     skipped: list[tuple[str, str]] = []

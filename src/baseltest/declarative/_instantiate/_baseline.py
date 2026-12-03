@@ -24,7 +24,7 @@ from baseltest.engine import inputs_fingerprint
 from .._judging import Judge
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._registry import Registry
-from ._judges import NO_JUDGES
+from ._judges import NO_JUDGES, changed_judges
 from ._postconditions import _build_criterion
 
 
@@ -79,6 +79,17 @@ def _baseline_evidence(
             if resolution is not None and resolution.reason
             else "requires a baseline"
         )
+        judges = changed_judges(resolution.mismatched_keys) if resolution is not None else ()
+        if judges:
+            # A changed judge is a different measurement of every criterion
+            # in the contract, those it never touched included.
+            named = ", ".join(repr(judge) for judge in judges)
+            whose = "judge" if len(judges) == 1 else "judges"
+            return (
+                f"{reason}: {whose} {named} changed since the baseline was measured, "
+                "and a changed judge invalidates the contract's baseline — run "
+                "`basel measure` again"
+            )
         return f"{reason} — run `basel measure` first"
     stored = resolution.baseline
     assert stored is not None

@@ -18,10 +18,87 @@ from baseltest.contract import Postcondition, PostconditionResult
 from .._errors import ContractConfigurationError
 from .._judging import Judge, JudgementVerdict, RubricUse
 from .._parser import ContractDeclaration, Form, FormDeclaration
-from .._services import JUDGE_TYPE_NAME, ServiceDefinition, build_judge, stock_name_mismatch
+from .._services import (
+    JUDGE_TYPE_NAME,
+    ServiceDefinition,
+    build_judge,
+    judge_fingerprint,
+    judge_provenance,
+    stock_name_mismatch,
+)
 from .._structured import path_selection
 
 NO_JUDGES: Mapping[str, Judge] = MappingProxyType({})
+
+# A judge's place in a run's identity: one covariate per judge, keyed by its
+# service name under this prefix, its value the judge's fingerprint.
+JUDGE_COVARIATE_PREFIX = "judge:"
+
+
+def judge_covariate(name: str) -> str:
+    """The covariate key under which a named judge enters a run's identity."""
+    return f"{JUDGE_COVARIATE_PREFIX}{name}"
+
+
+def judge_covariates(
+    declaration: ContractDeclaration, services: Mapping[str, ServiceDefinition] | None
+) -> dict[str, str]:
+    """One identity entry per judge the contract names: ``judge:<name>`` → fingerprint.
+
+    Every judge a contract names is part of what was measured, so each is a
+    covariate of the run, compared like any other when a baseline is
+    matched: a changed judge is a different measurement. The fingerprint
+    covers what determines a judgement's content and leaves out the judge's
+    retry policy, which only decides whether a judgement arrives — so
+    tuning that invalidates no baseline.
+
+    A name that does not resolve to a judge contributes nothing here; the
+    instantiation refuses it with its own message.
+    """
+    covariates: dict[str, str] = {}
+    for name in _judge_names(declaration):
+        definition = (services or {}).get(name)
+        if definition is not None and definition.type.name == JUDGE_TYPE_NAME:
+            covariates[judge_covariate(name)] = judge_fingerprint(definition.configuration)
+    return covariates
+
+
+def judge_disclosure(
+    declaration: ContractDeclaration, services: Mapping[str, ServiceDefinition] | None
+) -> dict[str, str]:
+    """Each named judge's full resolved configuration, as provenance entries.
+
+    Everything the judge ran under, its retry policy included, keyed
+    ``judge:<name>:<entry>`` — recorded beside the fingerprint and never
+    compared: what is compared is the fingerprint.
+    """
+    entries: dict[str, str] = {}
+    for name in _judge_names(declaration):
+        definition = (services or {}).get(name)
+        if definition is None or definition.type.name != JUDGE_TYPE_NAME:
+            continue
+        for key, value in judge_provenance(definition.configuration).items():
+            entries[f"{judge_covariate(name)}:{key}"] = value
+    return entries
+
+
+def changed_judges(mismatched_keys: tuple[str, ...]) -> tuple[str, ...]:
+    """The judges among a baseline's differing identity keys, by name."""
+    return tuple(
+        key.removeprefix(JUDGE_COVARIATE_PREFIX)
+        for key in mismatched_keys
+        if key.startswith(JUDGE_COVARIATE_PREFIX)
+    )
+
+
+def _judge_names(declaration: ContractDeclaration) -> list[str]:
+    """The distinct judges the contract names, in declared order."""
+    names: list[str] = []
+    for _where, form in _judged_forms(declaration):
+        name = str(form.argument)
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def _judged_forms(declaration: ContractDeclaration) -> list[tuple[str, FormDeclaration]]:

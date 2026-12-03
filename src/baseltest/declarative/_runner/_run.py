@@ -32,7 +32,12 @@ from baseltest.reporting import (
 )
 from baseltest.statistics import RegressionVerdict
 
-from .._instantiate import BaselineContext, descriptive_view_fingerprints, instantiate
+from .._instantiate import (
+    BaselineContext,
+    descriptive_view_fingerprints,
+    instantiate,
+    judge_disclosure,
+)
 from .._parser import FORMAT_IDENTIFIER
 from .._registry import Bindings
 from .._sizing import ResolvedSizing
@@ -171,6 +176,9 @@ def run(
             # flag, never a resolved override path (publication hygiene).
             # Informational — baseline matching never consults these.
             **_roots_disclosure(declaration, services),
+            # Each named judge's full configuration, its retry policy
+            # included, beside the fingerprint its covariate carries.
+            **judge_disclosure(declaration, services),
         }
         record = BaselineRecord.from_run_result(
             result,
