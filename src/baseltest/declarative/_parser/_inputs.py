@@ -69,6 +69,23 @@ def _text_part(value: Any, where: str, base_dir: Path | None, roots: "Roots") ->
     raise _fail(f"{where}: `text:` is a string or a `{{file: <path>}}` mapping")
 
 
+def _rubric_text(value: Any, where: str, base_dir: Path | None, roots: "Roots") -> str:
+    """A ``rubric:`` operand — a non-empty inline string, or ``{file: <path>}``
+    decoded as UTF-8 text. The text is guidance for the judge on this input."""
+    if isinstance(value, str) and value:
+        return value
+    if isinstance(value, dict) and set(value) == {"file"} and isinstance(value["file"], str):
+        _, data = _resolve_and_read(value["file"], f"{where}: `rubric:`", base_dir, roots)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise _fail(f"{where}: `rubric:` file is not valid UTF-8 text: {error}") from error
+        if not text.strip():
+            raise _fail(f"{where}: `rubric:` file {value['file']!r} is empty")
+        return text
+    raise _fail(f"{where}: `rubric:` is a non-empty string or a `{{file: <path>}}` mapping")
+
+
 def _media_part(
     kind: str, value: Any, where: str, base_dir: Path | None, roots: "Roots"
 ) -> FileInput:
@@ -158,8 +175,12 @@ def _parse_inputs(
             expected = [expected]
         if not isinstance(expected, list) or not expected:
             raise _fail(f"{where}: `expected:` is a form or a non-empty list of forms")
+
+        def read_rubric(value: Any, rubric_where: str) -> str:
+            return _rubric_text(value, rubric_where, base_dir, roots)
+
         forms = tuple(
-            _parse_form_entry(_require_mapping(form_entry, where), where, views)
+            _parse_form_entry(_require_mapping(form_entry, where), where, views, read_rubric)
             for form_entry in expected
         )
         for declaration in forms:

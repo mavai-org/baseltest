@@ -65,6 +65,8 @@ def test_form_values() -> None:
         "contains-set",
         "count-equals",
         "set-of",
+        # The judged form (format amendment 2026-12-02).
+        "judge",
     }
 
 
