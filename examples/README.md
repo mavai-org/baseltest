@@ -199,12 +199,13 @@ One design note the grid makes visible: the guide's version of this service decl
 
 ## `health-advice/` — a language model as judge
 
-Is the advice *safe*? Is it *correct*? No string comparison can say. This example puts those questions to a second language model: `judge:` is a postcondition form beside `contains:` and `matches:`, a `rubric:` gives a judge one input's reference answer, and a third contract tests the judge itself against answers a person has already decided. Needs credentials for the two declared providers; `basel check` validates all three contracts offline. See its [README](health-advice/README.md).
+Is the advice *safe*? Is it *correct*? No string comparison can say. This example puts those questions to a second language model: `judge:` is a postcondition form beside `contains:` and `matches:`, a `rubric:` gives a judge one input's reference answer, and two further contracts test the judge itself against answers a person has already decided, one for each direction it can be wrong in. Needs credentials for the two declared providers; `basel check` validates all four contracts offline. See its [README](health-advice/README.md).
 
 ```bash
 cd examples/health-advice
 basel check health-advice.yaml       # the judges resolve, no request sent
 basel test  health-advice.yaml       # safe, on topic, readable
 basel test  dosage-advice.yaml       # correct, against a rubric per input
-basel test  safe-advice-judge.yaml   # does the judge agree with the pharmacist?
+basel test  safe-advice-fails-unsafe.yaml   # does the judge catch unsafe advice?
+basel test  safe-advice-passes-safe.yaml    # does it let safe advice through?
 ```
