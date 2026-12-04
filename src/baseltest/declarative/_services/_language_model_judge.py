@@ -17,9 +17,11 @@ optional rubric, and its response is the judgement.
 
 import hashlib
 import json
+import math
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any
 
 from baseltest.contract import Reply
@@ -143,7 +145,7 @@ def judge_fingerprint(parameters: JudgeParameters) -> str:
     tuning it invalidates nothing measured with the judge.
     """
     model = parameters.model
-    content = {
+    resolved = {
         "type": JUDGE_TYPE_NAME,
         "provider": model.provider or "openai-compatible",
         "model": model.model or os.environ.get(ENV_MODEL, ""),
@@ -158,8 +160,61 @@ def judge_fingerprint(parameters: JudgeParameters) -> str:
         "judgement-schema": JUDGEMENT_SCHEMA_VERSION,
         "request-layout": REQUEST_LAYOUT_VERSION,
     }
-    canonical = json.dumps(content, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    # An unstated key with no default is absent, never null.
+    return fingerprint_of({key: value for key, value in resolved.items() if value is not None})
+
+
+FINGERPRINT_LENGTH = 12
+
+
+def fingerprint_of(content: dict[str, Any]) -> str:
+    """The family's fingerprint of a judge's content-determining configuration.
+
+    The first 12 hexadecimal characters of the SHA-256 digest of the
+    canonical text. Every mavai framework computes the same value for the
+    same judge, so a verdict's judge can be matched with the judge's own
+    records whichever framework wrote them.
+    """
+    digest = hashlib.sha256(canonical_text(content).encode("utf-8")).hexdigest()
+    return digest[:FINGERPRINT_LENGTH]
+
+
+def canonical_text(value: Any) -> str:
+    """``value`` as RFC 8785 writes it: one spelling per JSON value.
+
+    Members sorted by key, no whitespace, numbers in their shortest form
+    (``0.0`` is ``0``), strings with the minimal escapes and every other
+    character as itself.
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return _canonical_number(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list | tuple):
+        return "[" + ",".join(canonical_text(item) for item in value) + "]"
+    if isinstance(value, dict):
+        members = (
+            json.dumps(key, ensure_ascii=False) + ":" + canonical_text(value[key])
+            for key in sorted(value)
+        )
+        return "{" + ",".join(members) + "}"
+    raise TypeError(f"no canonical text for a {type(value).__name__}")
+
+
+def _canonical_number(value: float) -> str:
+    if not math.isfinite(value):
+        raise ValueError(f"no canonical text for {value}")
+    if value == int(value) and abs(value) < 1e21:
+        return str(int(value))
+    if not 1e-6 <= abs(value) < 1e21:
+        # RFC 8785 writes these with an exponent; no configuration key
+        # takes such a value.
+        raise ValueError(f"no canonical text for {value}")
+    return format(Decimal(repr(value)), "f")
 
 
 def judge_provenance(parameters: JudgeParameters) -> dict[str, str]:

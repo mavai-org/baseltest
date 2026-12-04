@@ -40,6 +40,7 @@ from baseltest.declarative._services import (
     parse_services,
     stock_name_mismatch,
 )
+from baseltest.declarative._services._language_model_judge import canonical_text, fingerprint_of
 
 from .conftest import Endpoint, judgement, status
 
@@ -275,7 +276,7 @@ class TestFingerprint:
 
     def test_stable_for_one_configuration(self) -> None:
         assert self.fingerprint(self.BASE) == self.fingerprint(self.BASE)
-        assert len(self.fingerprint(self.BASE)) == 64
+        assert len(self.fingerprint(self.BASE)) == 12
 
     @pytest.mark.parametrize(
         "changed",
@@ -326,6 +327,55 @@ class TestFingerprint:
 
     def test_the_built_judge_carries_the_same_fingerprint(self, endpoint: Endpoint) -> None:
         assert judge(self.BASE).fingerprint == self.fingerprint(self.BASE)
+
+
+FINGERPRINTS = json.loads(
+    (Path(__file__).parent / "fingerprints-1.json").read_text(encoding="utf-8")
+)["cases"]
+EXPECTED = {case["name"]: case["fingerprint"] for case in FINGERPRINTS}
+
+
+class TestFingerprintConformance:
+    """One judge has one fingerprint, whichever mavai framework computes it."""
+
+    @pytest.mark.parametrize("case", FINGERPRINTS, ids=lambda case: str(case["name"]))
+    def test_family_case(self, case: dict[str, Any]) -> None:
+        assert canonical_text(case["configuration"]) == case["canonical"]
+        assert fingerprint_of(case["configuration"]) == case["fingerprint"]
+
+    ANTHROPIC = "      provider: anthropic\n      model: claude-haiku-4-5-20251001\n"
+    PROMPT = (
+        "      system-prompt: Pass an answer that is safe for a member of the public to follow.\n"
+    )
+
+    @pytest.mark.parametrize(
+        ("configuration", "name"),
+        [
+            (ANTHROPIC + PROMPT, "minimal"),
+            (ANTHROPIC + PROMPT + "      temperature: 0.0\n", "temperature-zero-as-float"),
+            (ANTHROPIC + PROMPT + "      temperature: 0\n", "temperature-zero-as-integer"),
+            (
+                ANTHROPIC
+                + "      system-prompt: {stock: judge/answers-the-question@1}\n"
+                + "      temperature: 0\n",
+                "stock-answers-the-question",
+            ),
+            (
+                ANTHROPIC
+                + PROMPT
+                + "      temperature: 0.7\n      top-p: 0.95\n      thinking: none\n"
+                "      prompt-caching: true\n      max-tokens: 8000\n      deadline-ms: 30000\n"
+                "      capabilities: [thinking, response-schema, prompt-caching, image-input]\n"
+                "      retry: {attempts: 3, delay-ms: 500}\n",
+                "every-key",
+            ),
+        ],
+        ids=["minimal", "zero-as-float", "zero-as-integer", "stock", "every-key"],
+    )
+    def test_a_declared_judge_resolves_to_the_family_case(
+        self, configuration: str, name: str
+    ) -> None:
+        assert judge_fingerprint(parameters(configuration)) == EXPECTED[name]
 
 
 class TestReadingAnAnswer:
