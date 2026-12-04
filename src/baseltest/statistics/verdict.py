@@ -21,6 +21,10 @@ procedure direction: the sum of alpha over the compliance decisions (false
 compliance) and over the regression decisions (false degradation signal).
 A smoke-intent requirement enters neither: its alpha bounds a false FAIL,
 and its PASS claims no compliance.
+
+A criterion with trials a judge left undecided is decided twice by its own
+rule, with those trials counted as failures and as passes —
+:func:`decide_both_ways` — and is INCONCLUSIVE where the two disagree.
 """
 
 from collections.abc import Iterable, Sequence
@@ -328,6 +332,85 @@ def evaluate_observational(successes: int, trials: int) -> ObservationalVerdict:
     passed = successes == trials
     return ObservationalVerdict(
         verdict=Verdict.PASS if passed else Verdict.FAIL, successes=successes, trials=trials
+    )
+
+
+CriterionDecision = (
+    ComplianceVerdict | SmokeComplianceVerdict | RegressionVerdict | ObservationalVerdict
+)
+"""One criterion's decision: under its rule, or — for a zero-failures
+criterion — by observation."""
+
+
+class InconclusiveCause(StrEnum):
+    """Why a criterion is INCONCLUSIVE, where the cause is a named one.
+
+    ``DECIDED_BY_JUDGE_FAILURES``: the criterion's rule gave different
+    results with the undecided trials counted as failures and as passes.
+    """
+
+    DECIDED_BY_JUDGE_FAILURES = "decided-by-judge-failures"
+
+
+@dataclass(frozen=True, slots=True)
+class BothWaysVerdict:
+    """A criterion with undecided trials, decided at its two extremes.
+
+    A trial on which a judge gave no verdict is evidence about the judge,
+    never about the service: it is neither a pass nor a fail. The
+    criterion's own rule, unchanged, is therefore applied twice — least
+    favourably to the service, with the undecided trials counted as
+    failures, and most favourably, with them counted as passes. Where the
+    two agree, that is the verdict; where they disagree, the undecided
+    trials decide it and the criterion is INCONCLUSIVE.
+
+    Against a baseline with undecided trials of its own the two extremes
+    cover both sides: least favourably the baseline's undecided count as
+    passes and the test's as failures, most favourably the reverse. The
+    regression rule only becomes more favourable to the service as test
+    passes rise or baseline passes fall, so every other assignment lies
+    between the two.
+
+    Attributes:
+        undecided_as_fails: The decision least favourable to the service.
+        undecided_as_passes: The decision most favourable to it.
+    """
+
+    undecided_as_fails: CriterionDecision
+    undecided_as_passes: CriterionDecision
+
+    @property
+    def agree(self) -> bool:
+        """Whether the two extremes reach the same verdict."""
+        return self.undecided_as_fails.verdict is self.undecided_as_passes.verdict
+
+    @property
+    def verdict(self) -> Verdict:
+        """The common verdict, or INCONCLUSIVE where the extremes disagree."""
+        return self.undecided_as_fails.verdict if self.agree else Verdict.INCONCLUSIVE
+
+    @property
+    def cause(self) -> InconclusiveCause | None:
+        """Why the verdict is INCONCLUSIVE, when the undecided trials made it so."""
+        return None if self.agree else InconclusiveCause.DECIDED_BY_JUDGE_FAILURES
+
+
+def decide_both_ways(
+    undecided_as_fails: CriterionDecision, undecided_as_passes: CriterionDecision
+) -> BothWaysVerdict:
+    """Compose one criterion's two extreme decisions into its verdict.
+
+    Raises:
+        ValueError: When the two decisions are not of one rule: the rule
+            runs twice, it is never exchanged for another.
+    """
+    if type(undecided_as_fails) is not type(undecided_as_passes):
+        raise ValueError(
+            "the two extremes of one criterion are decided by one rule, got "
+            f"{type(undecided_as_fails).__name__} and {type(undecided_as_passes).__name__}"
+        )
+    return BothWaysVerdict(
+        undecided_as_fails=undecided_as_fails, undecided_as_passes=undecided_as_passes
     )
 
 

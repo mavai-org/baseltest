@@ -160,6 +160,6 @@ def _builtin_service_types() -> tuple[ServiceTypeContract, ...]:
     # Lazy import: the language-model type lives in the services module, which
     # sits above this one; importing it at call time keeps the module graph
     # acyclic while still seeding every fresh registry.
-    from .._services import _language_model_type
+    from .._services import _language_model_judge_type, _language_model_type
 
-    return (_language_model_type(),)
+    return (_language_model_type(), _language_model_judge_type())

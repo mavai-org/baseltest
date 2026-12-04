@@ -19,3 +19,22 @@ class PreconditionError(BaseltestError):
 
 class ContractValidationError(BaseltestError):
     """A declared contract failed validation at the trust boundary."""
+
+
+class InstrumentDefectError(BaseltestError):
+    """An instrument of the test itself cannot be used as configured.
+
+    Raised from a postcondition whose evaluation depends on machinery of
+    its own — a judge that cannot be reached with its credentials — when no
+    later trial could fare better. It says nothing about the service under
+    test: the run stops with no verdict, and the error names the instrument
+    and what refused it. Evaluation lets it through as it is, rather than
+    diagnosing it as a bug in a check.
+
+    Attributes:
+        stopped_run: What the run had produced when it stopped — its
+            samples so far, with the reason it stopped — when the engine
+            stopped a run on this error. ``None`` until then.
+    """
+
+    stopped_run: object | None = None

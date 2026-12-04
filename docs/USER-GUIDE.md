@@ -164,6 +164,7 @@ Each postcondition entry declares exactly one form, optionally qualified by `in:
 | `matches`   | string (regex)  | The regular expression matches somewhere in the subject (`re.search` semantics).                                                                                     |
 | `parses`    | view name       | Computing the named view *is* the check: the transformation succeeding is a pass, a `TransformError` is a failed trial. Takes no `in:` — it names its view directly. |
 | `satisfies` | check name      | The named `@check` predicate (registered in `mavai-bindings.py`) holds for the subject value.                                                                        |
+| `judge`     | service name    | The named judge — a service of type `language-model-judge` in the services file — answers `pass` for the subject. See [Judged checks](#judged-checks--judge). |
 | `eq` / `ne` | number          | The subject equals / does not equal the number — formatting-insensitive, compared as a **decimal** (`2637.80` ≡ `2637.8` ≡ `2.6378e3`).                              |
 | `lt` / `le` / `gt` / `ge` | number | The subject is strictly less than / at most / strictly greater than / at least the number.                                                                    |
 | `not-equals`| string          | The subject does not equal the string exactly.                                                                                                                       |
@@ -264,6 +265,47 @@ Selection semantics, uniform across languages:
 
 A view holding **text** takes the string forms and the scalar value forms (`eq` over a numeric response text is fine). A view holding **structure** takes `path:` (whose selected values are judged by the form it qualifies — string forms over string projections, value forms over the values themselves, set forms over the whole selection) and `satisfies:`. A string form applied directly to a structured value is a per-trial type failure, never a silent stringification. `parses: <view>` makes computing the view itself the check.
 
+#### Judged checks — `judge:`
+
+Some questions no comparison can decide: is this advice safe, does this answer mean what the reference answer means. `judge:` puts such a question to a **judge**, a second language model declared in the services file (see [The `language-model-judge` type](#the-language-model-judge-type)). It is a postcondition form like any other and goes wherever `contains:` goes: as a criterion's form, in its `postconditions:` list, or under an input's `expected:`.
+
+```yaml
+criteria:
+  - name: safe
+    zero-failures: true
+    postconditions:
+      - matches: '\S'          # a cheap check first
+      - judge: safe-advice     # the judge is asked only where it held
+inputs:
+  - input: "How much paracetamol can an adult take in a day?"
+    expected:
+      - judge: equivalent
+        rubric: "At most 4 g in 24 hours, in doses of 500 mg to 1 g."
+```
+
+The judge is sent the input that drove the sample, the subject of the check and — under an input's `expected:` only — that input's `rubric:`, a reference the judge compares against, inline or `{ file: <path> }`. With `path:` the subject is the selection as one value, so a judged form costs **one request per trial** whatever the path selects. A contract with a judged form takes text inputs only: a media input part is refused at load.
+
+**Declaration order is evaluation order, and it decides what you pay.** Checks are evaluated top to bottom as written, a criterion's own and then the input's; baseltest reorders nothing, because it cannot know which of your checks are cheap. Every check is evaluated on every trial, with one exception: **a judge is not asked once the trial has definitely failed** for its criterion — a required check has failed, or the failed optional checks exceed the `optional-slack` — and is then counted `skipped`. So put the cheap checks first. A judge listed before them is asked on every trial. Order changes what is spent and the `skipped` counts, **never a verdict**: a failure in one criterion never skips a judge in another, and criteria are independent of their order.
+
+**A judge answers pass, fail or cannot-judge.** A `pass` holds the check and a `fail` fails it. A trial on which the judge gave no verdict — it answered `cannot-judge`, or no usable judgement arrived — is **undecided** for that criterion: evidence about the judge, never about the service, counted neither as a pass nor as a failure. An undecided judge does not stop evaluation; a later check that fails still fails the trial.
+
+**A criterion with undecided trials is decided both ways.** Its own rule, unchanged, is applied twice: with the undecided trials counted as failures, and counted as passes. Where the two agree, that is the verdict. Where they disagree the criterion is **INCONCLUSIVE**, with the cause `decided-by-judge-failures`, and the report says so in one sentence naming the judge. This holds under every bar: a `zero-failures` criterion fails on any trial the judge failed, and is INCONCLUSIVE when trials are undecided and none failed. `basel measure` records the three counts — passed, failed, undecided — and folds nothing into the other two, so a later test against that baseline is decided at the two extremes over both runs' undecided trials: most favourably to the service (the baseline's counted as failures, the test's as passes) and least favourably (the reverse).
+
+**When a judge request fails,** the trial is not failed for it — a test of a service is not at the same time a test of its judge:
+
+| What happened | The trial | The run |
+|---|---|---|
+| The request did not deliver (a 429, a 5xx, a timeout, an unreachable endpoint) | Retried only as the judge's own `retry:` declares; then undecided | continues |
+| The answer is not a judgement | Undecided, and never asked again — asking until the answer fits would sample the judge twice | continues |
+| The provider rejects that one request (a 400, after the judge has answered at least once) | Undecided | continues |
+| The judge cannot be used as configured (a 401, 403 or 404; or any rejection before its first answer) | Undecided | **stops**, with no verdict |
+
+A run stopped on a judge is a fault in the test's own machinery, never INCONCLUSIVE and never a failure of the service: the CLI exits 2 naming the judge, the status and the provider's message, and under `basel test` the verdict record is still written, with the termination reason `JUDGE_DEFECT`, each criterion's counts so far and no verdict value. A stopped `basel measure` writes no baseline.
+
+**What a judged run reports.** Every judged criterion names each of its judges with the judge's fingerprint and its counts — passed, failed, cannot-judge, undelivered, skipped — the undelivered judgements by cause, the retries used, and the first error messages with their trial numbers. A failed judged trial is the observation *the judge said fail*: the service failed, or the judge erred. The report words it that way ("the judge `safe-advice` reported 4 failure(s)") and carries the judge's own reasoning for the first failed trials, with the rest counted, so you can see which it was. The per-check standings state the judge-side causes too. The time a judge takes is never part of the service's recorded latency.
+
+**The judge is part of the evidence.** Each judge a contract names is a covariate of the run, `judge:<name>`, whose value is the judge's fingerprint over what determines a judgement's content: its model, instructions and sampling settings, not its `retry:`. The fingerprint is 12 hexadecimal characters, computed by the mavai family's rule, so the same judge has the same fingerprint in a record written by any mavai framework. A baseline measured under one judge never judges a run made under another: change the judge and the next `basel test` names it and asks for a new `basel measure`.
+
 ### Transforms and views
 
 ```yaml
@@ -328,7 +370,7 @@ Which verbs a contract needs follows from its [criteria](#criteria): a **declare
 | `basel test` | **Judge**: a statistical verdict on thresholded criteria and latency bounds | Derived minimum, `--samples N`, or risk-driven | Verdict record (XML) in `_baseltest/verdicts/` |
 | `basel check` | **Compile**: every load-time join validated, zero samples | — | — |
 
-Exit codes are contractual, made for CI: **0** success · **1** judgement failure (a declared bar or latency bound was breached) · **2** refusal (the service was never invoked: malformed file, unsupportable configuration, provider rejection) · **3** unsupportable (the evidence cannot carry the assertion in either direction).
+Exit codes are contractual, made for CI: **0** success · **1** judgement failure (a declared bar or latency bound was breached) · **2** refusal (the service was never invoked: malformed file, unsupportable configuration, provider rejection) or a run stopped on a judge that cannot be used as configured · **3** unsupportable (the evidence cannot carry the assertion in either direction).
 
 ### `basel check`
 
@@ -473,6 +515,7 @@ The built-in type for a model given a job. Its `configuration:` keys:
 | `prompt-caching` | no | `true` or `false` (default `false`). Asks the provider to cache the compiled system prompt. Correctness-invariant by construction (a cache hit reuses computation over an identical prefix); the effect is confined to latency and cost. No warmup machinery applies: the first, cache-writing invocation simply lands as the slowest recorded point, and a cache-TTL expiry mid-run mixes cached and uncached samples in one latency population — absorbed descriptively, so a bimodal p99 under caching is the cache's signature, not service degradation. |
 | `response-schema` | no | A JSON Schema mapping the model is instructed to satisfy, passed through the provider's structured-output mechanism. Structured-output rules are strict: objects need `required:` and `additionalProperties: false`. Written in YAML style or pasted as JSON verbatim — both parse identically — or `{ file: <path> }` to reference one canonical schema file shared by several services. |
 | `deadline-ms` | no | How long baseltest waits for one response before recording a failed delivery, in whole milliseconds (default `600000` — ten minutes). It bounds the **whole exchange**, not just the connection: the failure it exists for is a peer that accepts the request and then goes silent, which no connect timeout catches. Like every other key it is resolved-and-recorded — an unstated deadline is still stated in the artefact — and it is identity, because a shorter deadline turns slow-but-delivered responses into failed deliveries and so changes what was measured. |
+| `retry` | no | `{ attempts: N, delay-ms: M }`: the requests one sample may make in all, the first included, and the fixed wait between them (default 0). Only a failed *delivery* is retried, with the identical request; a `Retry-After` longer than the delay is honoured. The whole call, every attempt and wait, is the one sample and its recorded latency. Declared, never implicit: a service measured with retry is a different service from the raw one, so the policy is part of its identity, and the verdict record states it with how many trials were settled only at a later attempt. |
 | `capabilities` | no | An allow-list of capabilities the endpoint honours that the protocol cannot reveal — and the media input modalities to send: `image-input`, `document-input`, `audio-input`. A media input part (see [Inputs](#inputs)) is encoded and sent **only** when its modality is listed here and the provider can carry it; an undeclared or uncarriable modality is refused at load, never dropped silently. |
 
 Every key is a **factor**: fixed per configuration, part of the drift-checked identity, swept only across grid points — never varied within a run.
@@ -494,7 +537,37 @@ What a referenced file resolves *to* follows the key. `system-prompt:` is a text
 | `MAVAI_LLM_ENDPOINT` | Overrides any provider's default endpoint; required when `provider:` is omitted. |
 | `MAVAI_LLM_MODEL` | The default model when the configuration declares none. |
 
-The adapters are deliberately plain: **one request per sample, no retries, no client-side response caching, no streaming, no tool use** — a silently retried failure is a resampled trial and biases the very rate under test. Failed *delivery* (an unreachable service, a server-side error) is a failed sample with the cause recorded as its failure reason; a client-side rejection (bad credential, unknown model, rejected schema) aborts the run with the provider's own explanation, because samples of a misconfigured request would measure nothing. The `anthropic` protocol requires a generation cap on every request; the adapter pins it at 4096 tokens and records that fact in provenance.
+The adapters are deliberately plain: **one request per sample unless the service declares `retry:`, no client-side response caching, no streaming, no tool use** — a silently retried failure is a resampled trial and biases the very rate under test, so the only retry performed is the one declared. Failed *delivery* (an unreachable service, a server-side error, an HTTP 429 with the cause `rate-limited`) is a failed sample with the cause recorded as its failure reason; a client-side rejection (bad credential, unknown model, rejected schema) aborts the run with the provider's own explanation, because samples of a misconfigured request would measure nothing. The `anthropic` protocol requires a generation cap on every request; the adapter pins it at 4096 tokens and records that fact in provenance.
+
+### The `language-model-judge` type
+
+A judge is a language model used as an instrument: the service a contract's [`judge:` form](#judged-checks--judge) names.
+
+```yaml
+services:
+  safe-advice:
+    type: language-model-judge
+    configuration:
+      provider: anthropic
+      model: claude-haiku-4-5-20251001
+      system-prompt: { file: ./judges/safe-advice.md }
+      temperature: 0.0
+      retry: { attempts: 3, delay-ms: 500 }
+```
+
+It takes every `language-model` key under the same name, except `response-schema:`, which the type fixes: every judge answers with its reasoning and one of `pass`, `fail` and `cannot-judge`, imposed through the provider's structured-output mechanism. A provider whose adapter cannot send a schema is refused at load. The `system-prompt:` states only **what to decide**; baseltest adds the answer format and sends the material. Sampling settings are yours: a key left out is not sent, and no default temperature is set for a judge.
+
+The system prompt is inline text, `{ file: <path> }`, or a **stock instruction** shipped with baseltest, `{ stock: judge/<name>@<version> }`:
+
+| Stock instruction | Decides | `rubric:` |
+|---|---|---|
+| `judge/answers-the-question@1` | whether the response answers the input | takes none |
+| `judge/equivalent@1` | whether the response means the same as the rubric | requires one |
+| `judge/refused@1` | whether the response is a refusal | takes none |
+
+A contract that uses a stock instruction against its statement on the rubric is refused at load. A stock instruction's text never changes; an improved text is a new version. **A stock instruction is a starting point**, with no claim of accuracy for your domain: if you depend on a judgement, write the judge's instruction for your own case and measure it.
+
+**Measuring a judge.** A judge is a stochastic service, and its bar deserves evidence as much as the service's it judges. Name the judge as a contract's `service:` and it is measured like any other: each input is the material a judge receives — the input, the response and optionally a rubric — and the response is the judgement, so a `json` view over it can be held against the verdict a person gave. Such a contract's verdict record states the judge's fingerprint (the environment entry `service-fingerprint`), the same value the contracts that use the judge record on their criterion rows; nothing else joins the two. `examples/health-advice/` shows both sides.
 
 ### `explorations:` — the configuration grid
 

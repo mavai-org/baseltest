@@ -84,7 +84,7 @@ class TestParsingRefusals:
             "criteria:\n  - threshold: 0.9\n    postconditions:\n"
             '      - {in: doc, path: "$.x", satisfies: looks-right}'
         )
-        assert "string and value-comparison forms only" in message
+        assert "string, value-comparison and judged forms only" in message
 
     def test_a_set_form_is_not_a_criterion_level_key(self) -> None:
         message = self.refusal('criteria:\n  - threshold: 0.9\n    equals-set: ["a"]')

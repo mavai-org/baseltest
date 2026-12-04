@@ -80,6 +80,15 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
     if c.procedure is not None:
         lines.append(f"    procedure: {quote(c.procedure)}")
     lines.extend([f"    trials: {c.trials}", f"    successes: {c.successes}"])
+    if c.undecided:
+        # Stated apart, and only when there are any: trials a judge left
+        # undecided are neither passes nor failures, and a later test
+        # decides against this record with them counted both ways.
+        lines.append(f"    undecided: {c.undecided}")
+        lines.append("    undecidedByCause:")
+        lines.extend(
+            f"      {cause}: {count}" for cause, count in sorted(c.undecided_causes.items())
+        )
     if c.mode is CriterionMode.INFERENTIAL:
         # Not stateable at zero trials, and stating 0.0 would assert a rate
         # from the same non-evidence that makes the bound null — absence and
@@ -150,6 +159,12 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
                 "skipped": row.skipped,
                 "observedFraction": round(row.observed_fraction, 6),
             }
+            # On a judged check, the trials its judge left undecided, by
+            # cause; stated only when there are any.
+            if row.cannot_judge:
+                stated["cannotJudge"] = row.cannot_judge
+            if row.judge_undelivered:
+                stated["judgeUndelivered"] = row.judge_undelivered
             # The check's stated structure and obtained-value exemplars:
             # content travels in values only.
             if row.path is not None:

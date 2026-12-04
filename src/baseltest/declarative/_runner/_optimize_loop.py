@@ -26,6 +26,7 @@ from baseltest.reporting import render_optimization_run
 
 from .._errors import ContractConfigurationError
 from .._instantiate import instantiate_optimize_point
+from .._judging import Judge
 from .._optimize import OptimizationDeclaration
 from .._parser import ContractDeclaration
 from .._registry import Registry
@@ -69,6 +70,7 @@ def _drive_optimization(
     optimizations_dir: Path,
     emit: bool,
     registry: Registry,
+    judges: Mapping[str, Judge],
 ) -> OptimizationOutcome:
     """One entry's full loop: iterate, score, track the best, persist.
 
@@ -97,7 +99,9 @@ def _drive_optimization(
     visited: set[tuple[Any, ...]] = set()
     for index in range(entry.max_iterations):
         visited.add(_configuration_identity(definition.type, parameters))
-        point = instantiate_optimize_point(declaration, definition, parameters, samples, registry)
+        point = instantiate_optimize_point(
+            declaration, definition, parameters, samples, registry, judges
+        )
         label = f"{entry.run_id} iteration {index}"
         try:
             result = execute(

@@ -156,7 +156,7 @@ _CATEGORY_MESSAGES = {
     "optional-slack-malformed": "a bare fraction is never guessed at",
     "optional-operand": "required is the default, not a spelling",
     "optional-on-parses": "would be inert",
-    "path-on-non-string-form": "string and value-comparison forms only",
+    "path-on-non-string-form": "string, value-comparison and judged forms only",
     "parses-with-in": "takes no `in:`",
     "parses-in-expected": "criterion-level form",
     "raw-view-declared": "reserved name of the untransformed response",

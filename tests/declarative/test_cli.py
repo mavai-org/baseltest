@@ -307,7 +307,7 @@ class TestSmokeIntent:
         assert main(["test", str(contract), "--samples", "100"]) == 0
         ns = "{http://mavai.org/verdict/1.0}"
         root = self._record(tmp_path)
-        assert root.get("version") == "1.10"
+        assert root.get("version") == "1.12"
         row = root.find(f"{ns}per-criterion/{ns}criterion")
         assert row is not None
         assert row.get("verdict") == "PASS"

@@ -1,11 +1,12 @@
 """The canonical verdict record: the family's test-results schema, emitted.
 
 Test runs emit their results in the mavai family's verdict XML
-(``verdict-1.10.xsd``, namespace ``http://mavai.org/verdict/1.0``) — so
+(``verdict-1.12.xsd``, namespace ``http://mavai.org/verdict/1.0``) — so
 every framework's results are readable by the same tooling. baseltest
 emits the subset it has data for; every emitted element conforms (1.9's
-optional run-control content is not among it).
-``version="1.10"`` names the decision behind the verdict: the methodology
+optional run-control content is not among it, nor 1.12's token rows and
+budget owner).
+``version="1.12"`` names the decision behind the verdict: the methodology
 version on the record, the versioned decision rule on every criterion row
 and latency evaluation (and on the verdict when one rule decided every
 enforced dimension), the count each criterion row was decided by (when
@@ -27,9 +28,22 @@ postcondition standings travel in the first-class
 per-row optional flag, and the declared slack verbatim; never an interval
 or a per-check verdict. The transitional environment-entry carriage some
 1.2 emissions used is gone: a 1.3 record states standings once.
+
+A zero-failures criterion's row states ``mode="observational"`` and its
+counts alone, and the ``statistics`` element describes an inferential
+criterion only. A criterion with trials a judge left undecided states them
+apart from its failures, carries no observed rate, and — where the
+undecided trials decide it — the cause of its INCONCLUSIVE. Every judge a
+criterion names has a ``judge`` child: its fingerprint, its counts, the
+judgements that did not arrive by cause, the retries it used, the first
+error messages, and the reasoning of the first trials it failed. A service
+under test that declares retry has its policy and use in ``execution``. A
+run stopped on a judge that could not be used as configured is recorded
+with the termination reason ``JUDGE_DEFECT`` and no verdict value.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -41,6 +55,7 @@ from baseltest.engine import (
     ConfigurationRefusedError,
     CriterionResult,
     Dimension,
+    JudgeActivity,
     ObservationalVerdict,
     RegressionVerdict,
     RunPlan,
@@ -49,17 +64,21 @@ from baseltest.engine import (
     Verdict,
 )
 from baseltest.engine.naming import bounded_excerpt, bounded_key
+from baseltest.statistics import enforcement_mode
 
-from .run_design import RunDesign
+from .run_design import RunDesign, ServiceDisclosure
 
 _NAMESPACE = "http://mavai.org/verdict/1.0"
-_FORMAT_VERSION = "1.10"
+_FORMAT_VERSION = "1.12"
 
 # The run-design facts ride the schema's free-form environment entries —
 # the family verdict schema itself is unchanged by the sizing disclosures.
 SIZING_APPROACH_KEY = "sizing-approach"
 SIZING_GOVERNING_KEY = "sizing-governing"
 SIZING_CLAIM_PREFIX = "sizing-claim:"
+# A judge under test states its fingerprint, the value the contracts that
+# use the judge record it under.
+SERVICE_FINGERPRINT_KEY = "service-fingerprint"
 
 
 def _generator() -> str:
@@ -163,13 +182,198 @@ def _evaluation(parent: ElementTree.Element, outcome: BoundEvaluation, confidenc
             row.set("required-within", str(compliance.required_within))
 
 
-def render_verdict_record(result: RunResult, design: RunDesign | None = None) -> str:
+def _execution(
+    root: ElementTree.Element,
+    result: RunResult,
+    confidence: float,
+    service: ServiceDisclosure | None,
+) -> None:
+    """The run's counts — and, for a service that declares retry, its policy
+    and how many trials were settled only at each later attempt.
+
+    A trial no criterion failed and a judge left undecided is neither a
+    success nor a failure, so the two need not sum to the samples executed.
+    """
+    execution = _child(root, "execution")
+    execution.set("planned-samples", str(result.plan.samples))
+    execution.set("samples-executed", str(result.samples_executed))
+    execution.set("successes", str(result.overall_successes))
+    execution.set("failures", str(result.overall_failures))
+    elapsed = int((result.finished_at - result.started_at).total_seconds() * 1000)
+    execution.set("elapsed-ms", str(elapsed))
+    execution.set("intent", result.plan.intent.name)
+    execution.set("confidence", str(confidence))
+    if service is not None and service.retry_attempts is not None:
+        retry = _child(execution, "retry")
+        retry.set("attempts", str(service.retry_attempts))
+        if service.retry_delay_ms is not None:
+            retry.set("delay-ms", str(service.retry_delay_ms))
+        for attempt, trials in result.later_attempts:
+            needed = _child(retry, "needed")
+            needed.set("attempt", str(attempt))
+            needed.set("trials", str(trials))
+
+
+def _inputs(root: ElementTree.Element, result: RunResult) -> None:
+    """How each input the run drove presents itself (1.6).
+
+    Every input is named, not only the ones a failure came from: a report
+    naming the rows that misbehaved and leaving the rest blank names some
+    rows and not others. The excerpt is for orientation and is never
+    identity — that stays the inputs fingerprint.
+    """
+    if not result.plan.inputs:
+        return
+    inputs = _child(root, "inputs")
+    for index, value in enumerate(result.plan.inputs):
+        presentation = _child(inputs, "input")
+        presentation.set("index", str(index))
+        presentation.set("excerpt", bounded_excerpt(str(value)))
+
+
+def _counts(row: ElementTree.Element, result: CriterionResult) -> None:
+    """A criterion row's counts: passed, failed and — apart from both —
+    the trials a judge left undecided, stated only when there are any."""
+    tally = result.tally
+    row.set("pass", str(tally.successes))
+    row.set("fail", str(tally.trials - tally.successes - tally.undecided))
+    if tally.undecided:
+        row.set("undecided", str(tally.undecided))
+    row.set("inconclusive", "0")
+    row.set("total", str(tally.trials))
+
+
+def _judge(row: ElementTree.Element, activity: JudgeActivity) -> None:
+    """What one judge did within a criterion.
+
+    Written so that a failed judge request cannot be missed and a failed
+    trial can be read: the judgements that did not arrive by cause, the
+    retries used, the first error messages with their trials, and the
+    judge's reasoning for the first trials it failed — a reader sees
+    whether the service or the judge was wrong. Both lists are capped,
+    with the count beyond the cap stated.
+    """
+    judge = _child(row, "judge")
+    judge.set("name", activity.name)
+    judge.set("fingerprint", activity.fingerprint)
+    judge.set("passed", str(activity.passed))
+    judge.set("failed", str(activity.failed))
+    judge.set("cannot-judge", str(activity.cannot_judge))
+    judge.set("undelivered", str(activity.undelivered))
+    judge.set("skipped", str(activity.skipped))
+    if activity.retries is not None:
+        judge.set("retries", str(activity.retries))
+    if activity.errors_elided:
+        judge.set("errors-elided", str(activity.errors_elided))
+    if activity.failed_elided:
+        judge.set("failed-elided", str(activity.failed_elided))
+    for cause, count in activity.undelivered_by_cause:
+        undelivered = _child(judge, "undelivered")
+        undelivered.set("cause", cause)
+        undelivered.set("count", str(count))
+    for error in activity.errors:
+        element = _child(judge, "error")
+        element.set("trial", str(error.trial))
+        if error.status is not None:
+            element.set("status", str(error.status))
+        element.set("message", error.message)
+    for failed in activity.failed_trials:
+        element = _child(judge, "failed-trial")
+        element.set("trial", str(failed.trial))
+        element.set("input-index", str(failed.input_index))
+        _child(element, "reasoning").text = failed.reasoning
+
+
+def _standings(root: ElementTree.Element, results: list[CriterionResult]) -> None:
+    """The first-class standings element (1.3): descriptive tallies only,
+    the optional flag on every row, the declared slack verbatim and only
+    when declared — absence is distinguishable from "0"."""
+    with_standings = [r for r in results if r.standings]
+    if not with_standings:
+        return
+    standings_element = _child(root, "postcondition-standings")
+    for criterion_result in with_standings:
+        block = _child(standings_element, "criterion")
+        block.set("name", criterion_result.name)
+        slack = criterion_result.criterion.optional_slack
+        if slack is not None:
+            block.set("optional-slack", slack.declared)
+        for standing in criterion_result.standings:
+            row = _child(block, "row")
+            row.set("input-index", str(standing.input_index))
+            row.set("check", bounded_key(standing.postcondition))
+            row.set("provenance", standing.provenance)
+            row.set("optional", "true" if standing.optional else "false")
+            row.set("passed", str(standing.passed))
+            row.set("failed", str(standing.failed))
+            row.set("skipped", str(standing.skipped))
+            row.set("observed-fraction", str(standing.observed_fraction))
+            # On a judged check, the trials its judge left undecided, by
+            # cause; absent means none.
+            if standing.cannot_judge:
+                row.set("cannot-judge", str(standing.cannot_judge))
+            if standing.judge_undelivered:
+                row.set("judge-undelivered", str(standing.judge_undelivered))
+            # The check's stated structure and obtained-value exemplars
+            # (structured-row amendment): content in values only.
+            if standing.path is not None:
+                row.set("path", bounded_excerpt(standing.path))
+            if standing.form is not None:
+                row.set("form", bounded_excerpt(standing.form))
+            if standing.expected is not None:
+                row.set("expected", bounded_excerpt(standing.expected))
+            if standing.elided:
+                row.set("elided", str(standing.elided))
+            for exemplar in standing.observed:
+                observed = _child(row, "observed")
+                observed.set("excerpt", exemplar.excerpt)
+                observed.set("count", str(exemplar.count))
+                observed.set("held", "true" if exemplar.held else "false")
+
+
+def _bar(row: ElementTree.Element, result: CriterionResult) -> None:
+    """An inferential row's rate, threshold, rule and required count.
+
+    With trials a judge left undecided no single count describes the row:
+    it states no observed rate, and it states the threshold and the
+    required count only where the criterion's two extreme decisions agree
+    on them — against a baseline with undecided trials of its own they
+    need not.
+    """
+    decision = result.decision
+    assert decision is not None and not isinstance(decision, ObservationalVerdict)
+    both_ways = result.both_ways
+    threshold: str | None = _threshold(result)
+    required_pass = _required_pass(result)
+    if both_ways is None:
+        row.set("observed-rate", str(result.tally.observed_rate))
+    else:
+        other = replace(result, decision=both_ways.undecided_as_passes)
+        if _threshold(other) != threshold:
+            threshold = None
+        if _required_pass(other) != required_pass:
+            required_pass = None
+    if threshold is not None:
+        row.set("threshold", threshold)
+    row.set("decision-rule", decision.rule.value)
+    row.set("decision-rule-version", str(decision.rule.version))
+    if required_pass is not None:
+        row.set("required-pass", str(required_pass))
+
+
+def render_verdict_record(
+    result: RunResult,
+    design: RunDesign | None = None,
+    service: ServiceDisclosure | None = None,
+) -> str:
     """Render a completed test run as one ``verdict-record`` document.
 
     ``design`` — when the caller recorded how the run's size came about —
     is carried inside the family schema: the resolved baseline in the
     schema's ``baseline`` element, the approach and any risk-driven claims
-    as ``environment`` entries."""
+    as ``environment`` entries. ``service`` states the service under
+    test's declared retry policy and, when the service is itself a judge,
+    its fingerprint."""
     root = _root(result.finished_at.isoformat())
     child = _child
 
@@ -178,15 +382,7 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
 
     judged = [r for r in result.criterion_results if r.decision is not None]
     confidence = judged[0].criterion.confidence if judged else _latency_confidence(result)
-    execution = child(root, "execution")
-    execution.set("planned-samples", str(result.plan.samples))
-    execution.set("samples-executed", str(result.plan.samples))
-    execution.set("successes", str(result.overall_successes))
-    execution.set("failures", str(result.plan.samples - result.overall_successes))
-    elapsed = int((result.finished_at - result.started_at).total_seconds() * 1000)
-    execution.set("elapsed-ms", str(elapsed))
-    execution.set("intent", result.plan.intent.name)
-    execution.set("confidence", str(confidence))
+    _execution(root, result, confidence, service)
 
     overall = result.overall
     assert overall is not None
@@ -205,8 +401,11 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
         for evaluation in result.latency.evaluations:
             _evaluation(evaluations, evaluation, result.latency.bar.confidence)
 
-    if len(judged) == 1 and not isinstance(judged[0].decision, ObservationalVerdict):
-        only = judged[0]
+    # The statistics element describes an inferential criterion only, and
+    # never one whose undecided trials leave no single count to describe.
+    inferential = [r for r in judged if not isinstance(r.decision, ObservationalVerdict)]
+    if len(inferential) == 1 and inferential[0].both_ways is None:
+        only = inferential[0]
         assert only.lower_bound is not None
         statistics = child(root, "statistics")
         statistics.set("confidence-level", str(only.criterion.confidence))
@@ -229,17 +428,7 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
     covariates = child(root, "covariates")
     covariates.set("aligned", "true")  # a mismatched baseline never judges (skip w/ reason)
 
-    # How each input the run drove presents itself (1.6). Every input is
-    # named, not only the ones a failure came from: a report naming the
-    # rows that misbehaved and leaving the rest blank names some rows and
-    # not others. The excerpt is for orientation and is never identity —
-    # that stays the inputs fingerprint.
-    if result.plan.inputs:
-        inputs = child(root, "inputs")
-        for index, value in enumerate(result.plan.inputs):
-            presentation = child(inputs, "input")
-            presentation.set("index", str(index))
-            presentation.set("excerpt", bounded_excerpt(str(value)))
+    _inputs(root, result)
 
     origins = {_origin(r) for r in judged}
     provenance = child(root, "provenance")
@@ -266,7 +455,8 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
     termination = child(root, "termination")
     termination.set("reason", "COMPLETED")
 
-    if design is not None:
+    fingerprint = service.fingerprint if service is not None else None
+    if design is not None or fingerprint is not None:
         environment = child(root, "environment")
 
         def entry(key: str, value: str) -> None:
@@ -274,6 +464,9 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
             element.set("key", key)
             element.set("value", value)
 
+        if fingerprint is not None:
+            entry(SERVICE_FINGERPRINT_KEY, fingerprint)
+    if design is not None:
         entry(SIZING_APPROACH_KEY, design.approach)
         if design.governing is not None:
             entry(SIZING_GOVERNING_KEY, design.governing)
@@ -298,7 +491,7 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
     # states this record used to spell identically.
     functional = child(root, "functional")
     functional.set("successes", str(result.overall_successes))
-    functional.set("failures", str(result.plan.samples - result.overall_successes))
+    functional.set("failures", str(result.overall_failures))
     functional.set("pass-rate", str(result.observed_rate))
     if result.failure_attribution:
         distribution = child(functional, "failure-distribution")
@@ -323,67 +516,30 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
         per_criterion = child(root, "per-criterion")
         for criterion_result in judged:
             decision = criterion_result.decision
-            assert decision is not None
+            verdict_value = criterion_result.verdict
+            assert decision is not None and verdict_value is not None
             row = child(per_criterion, "criterion")
             row.set("id", criterion_result.name)
-            row.set("verdict", decision.verdict.value.upper())
-            row.set("pass", str(criterion_result.tally.successes))
-            row.set("fail", str(criterion_result.tally.trials - criterion_result.tally.successes))
-            row.set("inconclusive", "0")
-            row.set("total", str(criterion_result.tally.trials))
-            if isinstance(decision, ObservationalVerdict):
-                # A zero-failures criterion states its counts only: no rate,
-                # threshold, rule or required count (§1.4.5).
-                continue
-            row.set("observed-rate", str(criterion_result.tally.observed_rate))
-            row.set("threshold", _threshold(criterion_result))
-            row.set("decision-rule", decision.rule.value)
-            row.set("decision-rule-version", str(decision.rule.version))
-            required_pass = _required_pass(criterion_result)
-            if required_pass is not None:
-                row.set("required-pass", str(required_pass))
+            row.set("verdict", verdict_value.value.upper())
+            observational = isinstance(decision, ObservationalVerdict)
+            if observational:
+                row.set("mode", "observational")
+            cause = criterion_result.inconclusive_cause
+            if cause is not None:
+                row.set("cause", cause.value)
+            _counts(row, criterion_result)
+            # A zero-failures criterion states its counts only: no rate,
+            # threshold, rule or required count (§1.4.5).
+            if not observational:
+                _bar(row, criterion_result)
+            for activity in criterion_result.judges:
+                _judge(row, activity)
         composite = child(per_criterion, "composite")
         assert overall.rate_verdict is not None and overall.functional_mode is not None
         composite.set("value", overall.rate_verdict.value.upper())
         composite.set("mode", str(overall.functional_mode))
 
-    # The first-class standings element (1.3): descriptive tallies only,
-    # the optional flag on every row, the declared slack verbatim and only
-    # when declared — absence is distinguishable from "0".
-    with_standings = [r for r in judged if r.standings]
-    if with_standings:
-        standings_element = child(root, "postcondition-standings")
-        for criterion_result in with_standings:
-            block = child(standings_element, "criterion")
-            block.set("name", criterion_result.name)
-            slack = criterion_result.criterion.optional_slack
-            if slack is not None:
-                block.set("optional-slack", slack.declared)
-            for standing in criterion_result.standings:
-                row = child(block, "row")
-                row.set("input-index", str(standing.input_index))
-                row.set("check", bounded_key(standing.postcondition))
-                row.set("provenance", standing.provenance)
-                row.set("optional", "true" if standing.optional else "false")
-                row.set("passed", str(standing.passed))
-                row.set("failed", str(standing.failed))
-                row.set("skipped", str(standing.skipped))
-                row.set("observed-fraction", str(standing.observed_fraction))
-                # The check's stated structure and obtained-value exemplars
-                # (structured-row amendment): content in values only.
-                if standing.path is not None:
-                    row.set("path", bounded_excerpt(standing.path))
-                if standing.form is not None:
-                    row.set("form", bounded_excerpt(standing.form))
-                if standing.expected is not None:
-                    row.set("expected", bounded_excerpt(standing.expected))
-                if standing.elided:
-                    row.set("elided", str(standing.elided))
-                for exemplar in standing.observed:
-                    observed = child(row, "observed")
-                    observed.set("excerpt", exemplar.excerpt)
-                    observed.set("count", str(exemplar.count))
-                    observed.set("held", "true" if exemplar.held else "false")
+    _standings(root, judged)
 
     verdict = child(root, "verdict")
     verdict.set("value", overall.verdict.value.upper())
@@ -402,9 +558,14 @@ def render_verdict_record(result: RunResult, design: RunDesign | None = None) ->
     decided_by_observation = Dimension.FUNCTIONAL in enforced and any(
         isinstance(r.decision, ObservationalVerdict) for r in judged
     )
+    # Nor did one where the undecided trials decided a criterion: its rule
+    # gave two results, and neither is the verdict.
+    decided_by_undecided = Dimension.FUNCTIONAL in enforced and any(
+        r.inconclusive_cause is not None for r in judged
+    )
     if result.latency is not None and Dimension.LATENCY in enforced:
         rules.update(e.judgement.rule for e in result.latency.evaluations)
-    if len(rules) == 1 and not decided_by_observation:
+    if len(rules) == 1 and not decided_by_observation and not decided_by_undecided:
         (rule,) = rules
         verdict.set("decision-rule", rule.value)
         verdict.set("decision-rule-version", str(rule.version))
@@ -418,13 +579,77 @@ def _latency_confidence(result: RunResult) -> float:
 
 
 def write_verdict_record(
-    result: RunResult, directory: Path, design: RunDesign | None = None
+    result: RunResult,
+    directory: Path,
+    design: RunDesign | None = None,
+    service: ServiceDisclosure | None = None,
 ) -> Path:
-    """Write the record to ``<directory>/<contract>-<inputs tail>.xml``."""
+    """Write the record to ``<directory>/<contract>-<inputs tail>.xml``.
+
+    A run that stopped before its plan was complete is written as a stopped
+    record: the reason it stopped, and no verdict value.
+    """
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{result.contract_id}-{result.inputs_identity[:12]}.xml"
-    path.write_text(render_verdict_record(result, design), encoding="utf-8")
+    document = (
+        render_stopped_record(result, service)
+        if result.stop is not None
+        else render_verdict_record(result, design, service)
+    )
+    path.write_text(document, encoding="utf-8")
     return path
+
+
+def render_stopped_record(result: RunResult, service: ServiceDisclosure | None = None) -> str:
+    """Render a run that stopped on an instrument it could not use.
+
+    The record states why the run stopped — the termination reason, with
+    the instrument, the status and the provider's message — and no verdict
+    value: the stop is a fault in the test's own machinery, never
+    INCONCLUSIVE and never a failure of the service. Each criterion that
+    would have been judged carries its counts so far, the sample the run
+    stopped on undecided, and what its judges did.
+
+    Raises:
+        ValueError: The run did not stop early.
+    """
+    stop = result.stop
+    if stop is None:
+        raise ValueError("the run completed its plan: it has no stopped record")
+    root = _root(result.finished_at.isoformat())
+    identity = _child(root, "identity")
+    identity.set("use-case-id", result.contract_id)
+    judged = [r for r in result.criterion_results if r.criterion.is_judged]
+    confidences = [r.criterion.confidence for r in judged]
+    _execution(root, result, confidences[0] if confidences else 0.95, service)
+    covariates = _child(root, "covariates")
+    covariates.set("aligned", "true")
+    _inputs(root, result)
+    origins = {_origin(r) for r in judged}
+    provenance = _child(root, "provenance")
+    provenance.set("origin", origins.pop() if len(origins) == 1 else "UNSPECIFIED")
+    termination = _child(root, "termination")
+    termination.set("reason", stop.reason.value)
+    termination.set("detail", stop.detail)
+    if judged:
+        per_criterion = _child(root, "per-criterion")
+        for criterion_result in judged:
+            row = _child(per_criterion, "criterion")
+            row.set("id", criterion_result.name)
+            # Not decided: the run stopped before any rule could be applied.
+            row.set("verdict", "INCONCLUSIVE")
+            if criterion_result.criterion.zero_failures:
+                row.set("mode", "observational")
+            _counts(row, criterion_result)
+            for activity in criterion_result.judges:
+                _judge(row, activity)
+        composite = _child(per_criterion, "composite")
+        composite.set("value", "INCONCLUSIVE")
+        composite.set("mode", str(enforcement_mode(Dimension.FUNCTIONAL, result.plan.advisory)))
+    _standings(root, judged)
+    verdict = _child(root, "verdict")
+    verdict.set("reason", f"stopped on a judge defect: {stop.instrument}")
+    return _document(root)
 
 
 def render_refused_record(
