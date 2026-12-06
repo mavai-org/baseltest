@@ -22,6 +22,13 @@
 # scorer:<name>, transform:<name>, check:<name>, type:<name>). A named
 # requirement mirrors the reader's own registration idiom; the corpus
 # never prescribes host-language code.
+#
+# SERVICES (judge amendment, 2026-12-02): a judged contract resolves its
+# judge: names against a services file, so a contract entry may carry
+# services: <file>, naming the corpus file under valid/ it is loaded
+# with. The key is BINDING where present: the stated outcome holds when
+# the contract is loaded against that services file. Entries without it
+# are loaded as before, with no services file in play.
 
 covers:
   - mavai-contract/1
@@ -86,6 +93,17 @@ categories:
   selection-expression-invalid: { spec: "MAVAI-CONTRACT-FORMAT.md §II.10 (load-time validation)", refusal: semantic }
   latency-ceilings-decreasing: { spec: "MAVAI-CONTRACT-FORMAT.md Part III (latency)", refusal: semantic }
   input-file-unreadable: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (input values, 2026-07-25)", refusal: semantic }
+  judge-rubric-without-judge: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: structural }
+  judge-rubric-at-criterion-level: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: structural }
+  judge-undeclared: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: semantic }
+  judge-wrong-type: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: semantic }
+  judge-media-input: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: semantic }
+  judge-stock-requires-rubric: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: semantic }
+  judge-stock-takes-no-rubric: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", refusal: semantic }
+  judge-template-takes-no-rubric: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", refusal: semantic }
+  judge-under-test-input-shape: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: semantic }
+  judged-exchange-without-judge: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (input values, 2026-12-06)", refusal: semantic }
+  judged-exchange-shape: { spec: "MAVAI-CONTRACT-FORMAT.md Part I (input values, 2026-12-06)", refusal: structural }
   # ── mavai-services/1 ──────────────────────────────────────────────
   services-format-identifier: { spec: "MAVAI-SERVICES-FORMAT.md §II.5", refusal: structural }
   services-block-missing: { spec: "MAVAI-SERVICES-FORMAT.md Part I; §II.5", refusal: structural }
@@ -133,6 +151,20 @@ categories:
   stepper-refining-grid-prefer: { spec: "MAVAI-SERVICES-FORMAT.md §II.9 (built-in steppers, 2026-10-13)", refusal: structural }
   stepper-refining-grid-objective: { spec: "MAVAI-SERVICES-FORMAT.md §II.9 (built-in steppers, 2026-10-13)", refusal: structural }
   stepper-refining-grid-scorer: { spec: "MAVAI-SERVICES-FORMAT.md §II.9 (built-in steppers, 2026-10-13)", refusal: structural }
+  judge-response-schema: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: structural }
+  judge-on-exhausted-fail: { spec: "MAVAI-SERVICES-FORMAT.md §II.3; §II.8 (2026-11-29)", refusal: structural }
+  judge-system-prompt-missing: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: structural }
+  judge-stock-identifier-malformed: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: structural }
+  judge-stock-unknown: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: semantic }
+  judge-template-with-stock: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", refusal: structural }
+  judge-template-unknown-placeholder: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", refusal: semantic }
+  judge-template-without-response: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", refusal: semantic }
+  stock-prompt-on-language-model: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", refusal: structural }
+  retry-outside-configuration: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29)", refusal: structural }
+  retry-attempts-range: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29)", refusal: structural }
+  retry-attempts-missing: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29)", refusal: structural }
+  retry-unknown-key: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29)", refusal: structural }
+  retry-on-user-type: { spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29)", refusal: structural }
 
 corpus:
   # ── valid/ ────────────────────────────────────────────────────────
@@ -168,6 +200,16 @@ corpus:
   - { file: services-run-controls-pacing.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.8 (run controls, 2026-10-13)" }
   - { file: services-run-controls-budget.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.8 (run controls, 2026-10-13)" }
   - { file: services-steppers-temperature.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md Part I (optimizations); §II.9 (built-in steppers, 2026-10-13)", requires: ["scorer:pass-rate"] }
+  - { file: contract-judge-criterion.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", services: services-judges.yaml }
+  - { file: contract-judge-postconditions.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions; evaluation order, 2026-12-02)", services: services-judges.yaml }
+  - { file: contract-judge-per-input-rubric.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", services: services-judges.yaml }
+  - { file: contract-judge-under-test.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", services: services-judges.yaml }
+  - { file: services-judges.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02); §II.8" }
+  - { file: services-judge-name-mismatch.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)" }
+  - { file: services-judge-request-template.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)" }
+  - { file: contract-judge-request-template.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", services: services-judge-request-template.yaml }
+  - { file: services-retry.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (retry, 2026-11-29); §II.6" }
+  - { file: services-response-schema-without-allowance.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (response-schema, amended 2026-11-30)" }
   # ── invalid/ — mavai-contract/1 ───────────────────────────────────
   - { file: format-identifier.yaml, format: mavai-contract/1, outcome: refused, category: format-identifier }
   - { file: missing-required-key.yaml, format: mavai-contract/1, outcome: refused, category: missing-required-key }
@@ -229,6 +271,23 @@ corpus:
   - { file: roots-reference-undeclared.yaml, format: mavai-contract/1, outcome: refused, category: roots-reference-undeclared }
   - { file: roots-dead-declaration.yaml, format: mavai-contract/1, outcome: refused, category: roots-dead-declaration }
   - { file: roots-directory-missing.yaml, format: mavai-contract/1, outcome: refused, category: roots-directory-missing }
+  - { file: judge-rubric-without-judge.yaml, format: mavai-contract/1, outcome: refused, category: judge-rubric-without-judge }
+  - { file: judge-rubric-at-criterion-level.yaml, format: mavai-contract/1, outcome: refused, category: judge-rubric-at-criterion-level }
+  - { file: judge-rubric-in-postconditions-list.yaml, format: mavai-contract/1, outcome: refused, category: judge-rubric-at-criterion-level }
+  - { file: judge-with-second-form.yaml, format: mavai-contract/1, outcome: refused, category: postcondition-form-cardinality }
+  - { file: judge-undeclared.yaml, format: mavai-contract/1, outcome: refused, category: judge-undeclared, services: services-judges.yaml }
+  - { file: judge-wrong-type.yaml, format: mavai-contract/1, outcome: refused, category: judge-wrong-type, services: services-judges.yaml }
+  - { file: judge-media-input.yaml, format: mavai-contract/1, outcome: refused, category: judge-media-input, services: services-judges.yaml }
+  - { file: judge-stock-requires-rubric-criterion.yaml, format: mavai-contract/1, outcome: refused, category: judge-stock-requires-rubric, services: services-judges.yaml }
+  - { file: judge-stock-requires-rubric-input.yaml, format: mavai-contract/1, outcome: refused, category: judge-stock-requires-rubric, services: services-judges.yaml }
+  - { file: judge-stock-takes-no-rubric.yaml, format: mavai-contract/1, outcome: refused, category: judge-stock-takes-no-rubric, services: services-judges.yaml }
+  - { file: judge-template-takes-no-rubric.yaml, format: mavai-contract/1, outcome: refused, category: judge-template-takes-no-rubric, services: services-judge-request-template.yaml }
+  - { file: judge-under-test-input-shape.yaml, format: mavai-contract/1, outcome: refused, category: judge-under-test-input-shape, services: services-judges.yaml }
+  - { file: judge-under-test-positional-list.yaml, format: mavai-contract/1, outcome: refused, category: judge-under-test-input-shape, services: services-judges.yaml }
+  - { file: judged-exchange-without-judge.yaml, format: mavai-contract/1, outcome: refused, category: judged-exchange-without-judge, services: services-judges.yaml }
+  - { file: judged-exchange-rubric-without-response.yaml, format: mavai-contract/1, outcome: refused, category: judged-exchange-shape }
+  - { file: judged-exchange-unknown-key.yaml, format: mavai-contract/1, outcome: refused, category: judged-exchange-shape }
+  - { file: judged-exchange-response-not-text.yaml, format: mavai-contract/1, outcome: refused, category: judged-exchange-shape }
   # ── invalid/ — mavai-services/1 ───────────────────────────────────
   - { file: services-format-identifier.yaml, format: mavai-services/1, outcome: refused, category: services-format-identifier }
   - { file: services-block-missing.yaml, format: mavai-services/1, outcome: refused, category: services-block-missing }
@@ -276,3 +335,18 @@ corpus:
   - { file: stepper-refining-grid-prefer.yaml, format: mavai-services/1, outcome: refused, category: stepper-refining-grid-prefer }
   - { file: stepper-refining-grid-objective.yaml, format: mavai-services/1, outcome: refused, category: stepper-refining-grid-objective }
   - { file: stepper-refining-grid-scorer.yaml, format: mavai-services/1, outcome: refused, category: stepper-refining-grid-scorer, requires: ["scorer:politeness"] }
+  - { file: judge-response-schema.yaml, format: mavai-services/1, outcome: refused, category: judge-response-schema }
+  - { file: judge-on-exhausted-fail.yaml, format: mavai-services/1, outcome: refused, category: judge-on-exhausted-fail }
+  - { file: judge-system-prompt-missing.yaml, format: mavai-services/1, outcome: refused, category: judge-system-prompt-missing }
+  - { file: judge-stock-identifier-malformed.yaml, format: mavai-services/1, outcome: refused, category: judge-stock-identifier-malformed }
+  - { file: judge-stock-unknown.yaml, format: mavai-services/1, outcome: refused, category: judge-stock-unknown }
+  - { file: judge-template-with-stock.yaml, format: mavai-services/1, outcome: refused, category: judge-template-with-stock }
+  - { file: judge-template-on-language-model.yaml, format: mavai-services/1, outcome: refused, category: lm-configuration-unknown-key }
+  - { file: judge-template-unknown-placeholder.yaml, format: mavai-services/1, outcome: refused, category: judge-template-unknown-placeholder }
+  - { file: judge-template-without-response.yaml, format: mavai-services/1, outcome: refused, category: judge-template-without-response }
+  - { file: stock-prompt-on-language-model.yaml, format: mavai-services/1, outcome: refused, category: stock-prompt-on-language-model }
+  - { file: retry-outside-configuration.yaml, format: mavai-services/1, outcome: refused, category: retry-outside-configuration }
+  - { file: retry-attempts-not-positive.yaml, format: mavai-services/1, outcome: refused, category: retry-attempts-range }
+  - { file: retry-attempts-missing.yaml, format: mavai-services/1, outcome: refused, category: retry-attempts-missing }
+  - { file: retry-unknown-key.yaml, format: mavai-services/1, outcome: refused, category: retry-unknown-key }
+  - { file: retry-on-user-type.yaml, format: mavai-services/1, outcome: refused, category: retry-on-user-type, requires: ["type:triage"] }
