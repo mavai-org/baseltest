@@ -23,7 +23,13 @@ from .._registry import Registry
 from .._services import ServiceDefinition, configuration_values
 from ._judges import NO_JUDGES
 from ._postconditions import _build_criterion, _expected_postconditions
-from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
+from ._service import (
+    _resolve_service,
+    _splat_tuple_invoke,
+    _validate_exchanges,
+    _validate_inputs,
+    _validate_media,
+)
 from ._views import _build_views
 
 
@@ -93,6 +99,7 @@ def instantiate_optimize_point(
     configuration the service type cannot honour is refused, not degraded.
     """
     per_sample = definition.type.invoker(parameters)
+    _validate_exchanges(declaration.service, definition, declaration.inputs)
     _validate_inputs(declaration.service, per_sample, declaration.inputs)
     _validate_media(parameters, declaration.inputs)
     transforms = declaration.transforms

@@ -279,8 +279,9 @@ def _judge_under_test_invoker(parameters: JudgeParameters) -> Callable[..., str 
     """The judge as the service under test: its response is the judgement.
 
     Its inputs are what it is sent when it judges — the input, the response
-    and an optional rubric, in that order — so a contract measures it on
-    labelled cases through the same request it uses as an instrument.
+    and an optional rubric, which a contract file names — so a contract
+    measures it on labelled cases through the same request it uses as an
+    instrument.
     """
     ask = build_invoker(resolve_provider(parameters.model.provider), parameters.model)
 

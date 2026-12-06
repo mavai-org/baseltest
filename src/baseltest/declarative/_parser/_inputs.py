@@ -17,7 +17,7 @@ from baseltest.contract import FileInput, MediaKind, MessageParts
 
 from .._roots import Roots  # noqa: TC001 — runtime threading
 from ._forms import _parse_form_entry
-from ._model import Form, FormDeclaration
+from ._model import Form, FormDeclaration, JudgedExchange
 from ._shape import _fail, _require_mapping
 
 _INPUT_SCALARS = (str, int, float, bool)
@@ -156,6 +156,43 @@ def _normalised_input(entry: Any, where: str, base_dir: Path | None, roots: "Roo
     )
 
 
+_EXCHANGE_KEYS = ("input", "response", "rubric")
+# `response:` marks a judged exchange; an entry-level `rubric:` belongs to
+# one and is refused without it.
+_EXCHANGE_MARKERS = frozenset({"response", "rubric"})
+
+
+def _judged_exchange(entry: dict[Any, Any], where: str) -> JudgedExchange:
+    """An input entry naming what a judge under test is sent.
+
+    The entry takes ``input:``, ``response:``, an optional ``rubric:`` and
+    an optional ``expected:``, each of the first three a string. Whether the
+    contract's service is a judge is settled where the services file is
+    known.
+    """
+    unknown = sorted(str(key) for key in entry if key not in (*_EXCHANGE_KEYS, "expected"))
+    if unknown:
+        raise _fail(
+            f"{where}: a judged exchange takes `input:`, `response:`, `rubric:` and "
+            f"`expected:`, not {', '.join(f'`{key}:`' for key in unknown)}"
+        )
+    if "response" not in entry:
+        raise _fail(
+            f"{where}: `rubric:` beside `input:` belongs to a judged exchange, the input of "
+            "a judge under test, which needs `response:`; a rubric for a judged check is "
+            "written under `expected:`, beside `judge:`"
+        )
+    if "input" not in entry:
+        raise _fail(f"{where}: a judged exchange needs `input:`, what the judged service was asked")
+    for key in _EXCHANGE_KEYS:
+        if key in entry and not isinstance(entry[key], str):
+            raise _fail(
+                f"{where}: `{key}:` of a judged exchange is a string, got "
+                f"{type(entry[key]).__name__}"
+            )
+    return JudgedExchange.of(entry["input"], entry["response"], entry.get("rubric"))
+
+
 def _parse_inputs(
     value: Any, views: dict[str, str], base_dir: Path | None, roots: "Roots"
 ) -> tuple[tuple[Any, ...], tuple[tuple[int, Any, tuple[FormDeclaration, ...]], ...]]:
@@ -165,10 +202,17 @@ def _parse_inputs(
     pairs: list[tuple[int, Any, tuple[FormDeclaration, ...]]] = []
     for index, entry in enumerate(value, start=1):
         where = f"inputs entry {index}"
-        if not (isinstance(entry, dict) and set(entry) == {"input", "expected"}):
+        exchange = isinstance(entry, dict) and bool(_EXCHANGE_MARKERS & set(entry))
+        if exchange:
+            input_value: Any = _judged_exchange(entry, where)
+            if "expected" not in entry:
+                inputs.append(input_value)
+                continue
+        elif not (isinstance(entry, dict) and set(entry) == {"input", "expected"}):
             inputs.append(_normalised_input(entry, where, base_dir, roots))
             continue
-        input_value = _normalised_input(entry["input"], where, base_dir, roots)
+        else:
+            input_value = _normalised_input(entry["input"], where, base_dir, roots)
         where = f"expected for input {input_value!r}"
         expected = entry["expected"]
         if isinstance(expected, dict):

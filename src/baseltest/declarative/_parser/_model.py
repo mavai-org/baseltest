@@ -45,6 +45,23 @@ class Form(StrEnum):
     JUDGE = "judge"
 
 
+class JudgedExchange(tuple[str, ...]):
+    """The input of a judge under test: what a judge is sent when it judges.
+
+    A contract file names the values (``input:``, ``response:`` and an
+    optional ``rubric:``). Here they are the judge's arguments in that
+    order, two or three of them, so the entry is invoked, fingerprinted and
+    reported like any argument list; the type records that the file named
+    them.
+    """
+
+    __slots__ = ()
+
+    @classmethod
+    def of(cls, input: str, response: str, rubric: str | None = None) -> "JudgedExchange":  # noqa: A002
+        return cls((input, response) if rubric is None else (input, response, rubric))
+
+
 @dataclass(frozen=True, slots=True)
 class FormDeclaration:
     """One postcondition form as declared: form key, argument, subject view, path.

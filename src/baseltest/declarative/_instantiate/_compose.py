@@ -24,7 +24,13 @@ from ._baseline import BaselineContext, _empirical_criteria, _resolve_matching_b
 from ._judges import NO_JUDGES, judge_covariates, resolve_judges
 from ._latency import _latency_bar
 from ._postconditions import _build_criterion, _expected_postconditions
-from ._service import _resolve_service, _splat_tuple_invoke, _validate_inputs, _validate_media
+from ._service import (
+    _resolve_service,
+    _splat_tuple_invoke,
+    _validate_exchanges,
+    _validate_inputs,
+    _validate_media,
+)
 from ._sizing_policy import RunSizing, _resolve_run_size
 from ._views import _build_views
 
@@ -106,8 +112,9 @@ def instantiate(
             an infeasible requirement) are the engine's preflight.
     """
     resolved, service_provenance = _resolve_service(declaration.service, services or {}, registry)
-    _validate_inputs(declaration.service, resolved, declaration.inputs)
     definition = (services or {}).get(declaration.service)
+    _validate_exchanges(declaration.service, definition, declaration.inputs)
+    _validate_inputs(declaration.service, resolved, declaration.inputs)
     _validate_media(definition.configuration if definition else None, declaration.inputs)
     response_schema = (
         getattr(definition.configuration, "response_schema", None) if definition else None
