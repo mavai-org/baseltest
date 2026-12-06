@@ -24,7 +24,7 @@ from baseltest.contract import (
 
 from .._providers import ProviderResponseError
 from ._material import StockInstruction
-from ._request import as_text, judge_request
+from ._request import as_text, judge_message
 
 # Statuses that say the judge cannot be reached at all as configured: bad
 # credentials, no permission, no such model or endpoint. No later request
@@ -146,6 +146,8 @@ class Judge:
             judgement's content.
         stock: The stock instruction the judge runs on, when it runs on one.
         declares_retry: Whether the judge declares a retry policy.
+        request_template: The judge's own user message, sent in place of the
+            default layout with its placeholders replaced, or ``None``.
 
     A judge remembers one thing across a run: whether it has yet returned an
     answer. Its first answer serves as the check of its configuration, so a
@@ -160,11 +162,13 @@ class Judge:
         ask: Callable[[str], str | Reply],
         stock: StockInstruction | None = None,
         declares_retry: bool = False,
+        request_template: str | None = None,
     ) -> None:
         self.name = name
         self.fingerprint = fingerprint
         self.stock = stock
         self.declares_retry = declares_retry
+        self.request_template = request_template
         self._ask = ask
         self._answered = False
 
@@ -181,7 +185,9 @@ class Judge:
         Raises:
             JudgeDefectError: The judge cannot be used as configured.
         """
-        request = judge_request(as_text(input_value), as_text(response), rubric)
+        request = judge_message(
+            self.request_template, as_text(input_value), as_text(response), rubric
+        )
         try:
             reply = self._ask(request)
         except ServiceDeliveryError as failure:

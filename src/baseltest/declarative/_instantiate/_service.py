@@ -12,6 +12,7 @@ from typing import Any
 from baseltest.contract import FileInput, MessageParts, Reply
 
 from .._errors import ContractConfigurationError
+from .._judging._request import template_reads_rubric
 from .._parser._model import JudgedExchange
 from .._providers import require_media, resolve_provider
 from .._registry import Registry
@@ -49,6 +50,14 @@ def _validate_exchanges(
                 "the judge is sent, as an entry with `input:`, `response:` and an optional "
                 "`rubric:`"
             )
+        if named and judge and len(value) == 3:
+            template = definition.configuration.request_template  # type: ignore[union-attr]
+            if template is not None and not template_reads_rubric(template):
+                raise ContractConfigurationError(
+                    f"service {service!r} declares a `request-template:` with no "
+                    f"`{{{{rubric}}}}` placeholder, so it takes no rubric: input {index} "
+                    "gives one — remove the `rubric:`, or add `{{rubric}}` to the template"
+                )
         if named and not judge:
             raise ContractConfigurationError(
                 f"service {service!r} is not a judge: input {index} is a judged exchange "

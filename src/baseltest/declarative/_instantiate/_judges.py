@@ -17,6 +17,7 @@ from baseltest.contract import JudgeReport, Postcondition, PostconditionResult, 
 
 from .._errors import ContractConfigurationError
 from .._judging import Judge, JudgeDefectError, Judgement, JudgementVerdict, RubricUse
+from .._judging._request import template_reads_rubric
 from .._parser import ContractDeclaration, Form, FormDeclaration
 from .._services import (
     JUDGE_TYPE_NAME,
@@ -143,8 +144,17 @@ def _refuse_stock_misuse(judge: Judge, form: FormDeclaration, where: str) -> Non
     """A stock instruction states whether it reads a rubric; hold the contract to it.
 
     A judge on the author's own instruction is not checked: the reader
-    cannot know what that instruction means.
+    cannot know what that instruction means. A judge with its own request
+    template is checked on one point: a template with no ``{{rubric}}``
+    cannot be given a rubric, which would be dropped unsent.
     """
+    template = judge.request_template
+    if template is not None and form.rubric is not None and not template_reads_rubric(template):
+        raise ContractConfigurationError(
+            f"{where}: judge {judge.name!r} declares a `request-template:` with no "
+            "`{{rubric}}` placeholder, so it takes no rubric — remove the `rubric:`, or "
+            "add `{{rubric}}` to the judge's template"
+        )
     stock = judge.stock
     if stock is None:
         return

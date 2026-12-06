@@ -32,10 +32,10 @@ from .._judging import (
     REQUEST_LAYOUT_VERSION,
     Judge,
     StockInstruction,
-    judge_request,
     stock_instruction,
 )
 from .._judging._material import is_stock_identifier, stock_identifiers
+from .._judging._request import judge_message, template_refusal
 from .._providers import ENV_MODEL, build_invoker, can_send_schema, resolve_provider
 from .._types import FileValueKind, ServiceTypeContract
 from ._language_model import (
@@ -51,8 +51,14 @@ from ._model import _fail
 
 JUDGE_TYPE_NAME = "language-model-judge"
 
-_JUDGE_CONFIGURATION_KEYS = _CONFIGURATION_KEYS - {"response-schema"}
-_JUDGE_PARAMETER_ORDER = tuple(key for key in _PARAMETER_ORDER if key != "response-schema")
+REQUEST_TEMPLATE_KEY = "request-template"
+
+_JUDGE_CONFIGURATION_KEYS = (_CONFIGURATION_KEYS - {"response-schema"}) | {REQUEST_TEMPLATE_KEY}
+_JUDGE_PARAMETER_ORDER = (
+    "system-prompt",
+    REQUEST_TEMPLATE_KEY,
+    *(key for key in _PARAMETER_ORDER if key not in ("system-prompt", "response-schema")),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,10 +71,14 @@ class JudgeParameters:
             ``response_schema`` fixed to the judgement schema.
         stock: The identifier of the stock instruction the prompt was
             resolved from, or ``None`` for the author's own instruction.
+        request_template: The judge's own user message, sent in place of
+            the default layout with its placeholders replaced, or ``None``
+            for a judge sent the default layout.
     """
 
     model: LanguageModelParameters
     stock: str | None = None
+    request_template: str | None = None
 
     @property
     def stock_instruction(self) -> StockInstruction | None:
@@ -119,6 +129,10 @@ def _parse(name: str, configuration: dict[str, Any], where: str) -> JudgeParamet
             "the question the judge answers, inline, as `{file: <path>}`, or as a stock "
             "instruction `{stock: judge/<name>@<version>}`"
         )
+    template = _request_template(name, configuration, stock)
+    configuration = {
+        key: value for key, value in configuration.items() if key != REQUEST_TEMPLATE_KEY
+    }
     model = replace(
         _validate_configuration(name, configuration, where), response_schema=JUDGEMENT_SCHEMA
     )
@@ -129,7 +143,29 @@ def _parse(name: str, configuration: dict[str, Any], where: str) -> JudgeParamet
             "in this reader, and a judge's answer is imposed as one — choose a provider "
             "that supports structured output for the judge"
         )
-    return JudgeParameters(model=model, stock=stock)
+    return JudgeParameters(model=model, stock=stock, request_template=template)
+
+
+def _request_template(name: str, configuration: dict[str, Any], stock: str | None) -> str | None:
+    """The judge's own user message, when it declares one, checked at load."""
+    if REQUEST_TEMPLATE_KEY not in configuration:
+        return None
+    template = configuration[REQUEST_TEMPLATE_KEY]
+    if not isinstance(template, str) or not template:
+        raise _fail(
+            f"service {name!r}: `{REQUEST_TEMPLATE_KEY}:` is the judge's user message, "
+            "inline or as `{file: <path>}`, and cannot be empty"
+        )
+    if stock is not None:
+        raise _fail(
+            f"service {name!r}: `{REQUEST_TEMPLATE_KEY}:` cannot stand beside the stock "
+            f"instruction `{stock}` — a stock instruction is written against the default "
+            "request; write the judge's own `system-prompt:` to use a template"
+        )
+    refusal = template_refusal(template)
+    if refusal is not None:
+        raise _fail(f"service {name!r}: `{REQUEST_TEMPLATE_KEY}:` is refused: {refusal}")
+    return template
 
 
 def judge_fingerprint(parameters: JudgeParameters) -> str:
@@ -138,7 +174,9 @@ def judge_fingerprint(parameters: JudgeParameters) -> str:
     A hash over the service type, provider, model, the sampling keys,
     ``thinking``, ``prompt-caching``, ``max-tokens``, ``capabilities``,
     ``deadline-ms``, the resolved instruction text (a stock text included),
-    the judgement schema version and the request layout version.
+    the judgement schema version and the request layout version. A judge
+    with its own request template has the template's text in place of the
+    layout version: the template is what the judge is sent.
 
     What only decides whether a judgement *arrives* is left out: the retry
     policy changes how many judgements arrive and none of what they say, so
@@ -158,7 +196,8 @@ def judge_fingerprint(parameters: JudgeParameters) -> str:
         "deadline-ms": model.deadline_ms,
         "system-prompt": model.system_prompt,
         "judgement-schema": JUDGEMENT_SCHEMA_VERSION,
-        "request-layout": REQUEST_LAYOUT_VERSION,
+        "request-layout": (REQUEST_LAYOUT_VERSION if parameters.request_template is None else None),
+        "request-template": parameters.request_template,
     }
     # An unstated key with no default is absent, never null.
     return fingerprint_of({key: value for key, value in resolved.items() if value is not None})
@@ -230,7 +269,10 @@ def judge_provenance(parameters: JudgeParameters) -> dict[str, str]:
     # per-service declaration to fingerprint.
     del entries["responseSchemaFingerprint"]
     entries["judgementSchema"] = JUDGEMENT_SCHEMA_VERSION
-    entries["requestLayout"] = REQUEST_LAYOUT_VERSION
+    if parameters.request_template is None:
+        entries["requestLayout"] = REQUEST_LAYOUT_VERSION
+    else:
+        entries["requestTemplate"] = parameters.request_template
     if parameters.stock is not None:
         entries["stockInstruction"] = parameters.stock
     entries["judgeFingerprint"] = judge_fingerprint(parameters)
@@ -240,6 +282,7 @@ def judge_provenance(parameters: JudgeParameters) -> dict[str, str]:
 def _judge_resolved_values(parameters: JudgeParameters) -> dict[str, Any]:
     values = _resolved_values(parameters.model)
     del values["response-schema"]
+    values[REQUEST_TEMPLATE_KEY] = parameters.request_template
     return values
 
 
@@ -252,6 +295,7 @@ def build_judge(name: str, parameters: JudgeParameters) -> Judge:
         ask=ask,
         stock=parameters.stock_instruction,
         declares_retry=parameters.model.retry is not None,
+        request_template=parameters.request_template,
     )
 
 
@@ -278,6 +322,10 @@ def stock_name_mismatch(name: str, parameters: JudgeParameters) -> str | None:
 def _judge_under_test_invoker(parameters: JudgeParameters) -> Callable[..., str | Reply]:
     """The judge as the service under test: its response is the judgement.
 
+    A judge whose request template has no ``{{rubric}}`` takes no rubric,
+    as an instrument or under test; a contract that gives it one is refused
+    where its inputs are checked.
+
     Its inputs are what it is sent when it judges — the input, the response
     and an optional rubric, which a contract file names — so a contract
     measures it on labelled cases through the same request it uses as an
@@ -286,7 +334,7 @@ def _judge_under_test_invoker(parameters: JudgeParameters) -> Callable[..., str 
     ask = build_invoker(resolve_provider(parameters.model.provider), parameters.model)
 
     def judge(input: str, response: str, rubric: str | None = None) -> str | Reply:  # noqa: A002
-        return ask(judge_request(input, response, rubric))
+        return ask(judge_message(parameters.request_template, input, response, rubric))
 
     return judge
 
@@ -310,5 +358,8 @@ def _language_model_judge_type() -> ServiceTypeContract:
         invoker=_judge_under_test_invoker,
         accepts_configuration_key=lambda key: key in _JUDGE_CONFIGURATION_KEYS,
         prepare_explore_point=_judge_explore_point,
-        file_value_keys={"system-prompt": FileValueKind.TEXT},
+        file_value_keys={
+            "system-prompt": FileValueKind.TEXT,
+            REQUEST_TEMPLATE_KEY: FileValueKind.TEXT,
+        },
     )

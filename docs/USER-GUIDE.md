@@ -567,6 +567,27 @@ The system prompt is inline text, `{ file: <path> }`, or a **stock instruction**
 
 A contract that uses a stock instruction against its statement on the rubric is refused at load. A stock instruction's text never changes; an improved text is a new version. **A stock instruction is a starting point**, with no claim of accuracy for your domain: if you depend on a judgement, write the judge's instruction for your own case and measure it.
 
+**The judge's request, and your own template.** By default a judge is sent, as its user message, a short fixed text and one JSON object holding the input, the response and the rubric. To decide the shape of that message yourself, declare `request-template:` on the judge, inline or as `{ file: <path> }`:
+
+```yaml
+  safe-advice:
+    type: language-model-judge
+    configuration:
+      system-prompt: { file: ./judges/safe-advice.md }
+      request-template: |
+        <input>{{input}}</input>
+        <answer>{{response}}</answer>
+```
+
+The template is then the whole user message: the fixed text and the JSON object are not sent, so your system prompt or your template must say what `pass`, `fail` and `cannot-judge` mean. The answer's shape is still imposed.
+
+- The placeholders are `{{input}}`, `{{response}}` and `{{rubric}}`; spaces inside the braces are allowed. `\{{` writes two literal braces. Any other `{{` is refused at load.
+- `{{response}}` is required. `{{input}}` is optional.
+- A template with no `{{rubric}}` makes a judge that takes no rubric: a contract that gives it one is refused at load. Where an input has no rubric, `{{rubric}}` is replaced by nothing.
+- Values are inserted exactly as they are, once: placeholder syntax inside a response is ordinary text, and nothing is quoted. Keeping the material apart from your instructions (with tags, as above) is yours to do.
+- `request-template:` cannot stand beside a stock instruction, which is written against the default request.
+- The template's text is part of the judge's fingerprint. A changed template is a changed judge, and a baseline measured with the old one is not used.
+
 **Measuring a judge.** A judge is a stochastic service, and its bar deserves evidence as much as the service's it judges. Name the judge as a contract's `service:` and it is measured like any other: each input names the material a judge receives — an entry with `input:`, `response:` and optionally `rubric:`, each a string — and the response is the judgement, so a `json` view over it can be held against the verdict a person gave. Such a contract's verdict record states the judge's fingerprint (the environment entry `service-fingerprint`), the same value the contracts that use the judge record on their criterion rows; nothing else joins the two. A judge's inputs take no other shape, and an entry with `response:` is refused in a contract whose service is not a judge. `examples/health-advice/` shows both sides.
 
 ### `explorations:` — the configuration grid
