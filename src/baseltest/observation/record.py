@@ -60,18 +60,21 @@ class CriterionStatistics:
     ``standings`` is the criterion's descriptive per-(input, check) tally,
     stated in the artefact's binding ``standings:`` block; ``optional_slack``
     the criterion's declared optional-check failure budget, verbatim as
-    authored (``None`` when undeclared — never ``"0"``)."""
+    authored (``None`` when undeclared — never ``"0"``). ``undecided``
+    counts the trials on which a judge gave no verdict: they are neither
+    passes nor fails."""
 
     passes: int
     fails: int
     standings: tuple[PostconditionStanding, ...] = ()
     optional_slack: str | None = None
+    undecided: int = 0
 
     @property
     def observed_rate(self) -> float:
-        """The observed pass rate. A recorded criterion has at least one
-        trial (a pass or a fail)."""
-        return self.passes / (self.passes + self.fails)
+        """The observed pass rate over every trial, undecided trials counted
+        as not passed. A recorded criterion has at least one trial."""
+        return self.passes / (self.passes + self.fails + self.undecided)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +102,8 @@ class RunObservation:
         samples_planned: The per-configuration sample count asked for.
         samples_executed: The samples actually run.
         successes: Trials on which every criterion passed.
+        undecided: Trials no criterion failed and at least one left
+            undecided: neither successes nor failures.
         failure_distribution: Failure entries in deterministic order,
             each failed trial attributed to its first failing condition;
             empty when every trial passed everything.
@@ -116,6 +121,7 @@ class RunObservation:
     samples_executed: int
     successes: int
     failure_distribution: tuple[FailureEntry, ...] = ()
+    undecided: int = 0
     criteria: Mapping[str, CriterionStatistics] = field(default_factory=dict)
     total_time_ms: int = 0
     total_tokens: int = 0
@@ -152,7 +158,8 @@ class RunObservation:
             slack = criterion_result.criterion.optional_slack
             criteria[criterion_result.name] = CriterionStatistics(
                 passes=tally.successes,
-                fails=tally.trials - tally.successes,
+                fails=tally.trials - tally.successes - tally.undecided,
+                undecided=tally.undecided,
                 standings=criterion_result.standings,
                 optional_slack=slack.declared if slack is not None else None,
             )
@@ -167,6 +174,7 @@ class RunObservation:
             samples_planned=result.plan.samples,
             samples_executed=result.plan.samples,
             successes=result.overall_successes,
+            undecided=result.overall_undecided,
             failure_distribution=_failure_entries(result),
             criteria=criteria,
             total_time_ms=round(elapsed * 1000),
@@ -190,7 +198,9 @@ def _failure_entries(result: RunResult) -> tuple[FailureEntry, ...]:
     if result.samples:
         counts: Counter[tuple[str, int | None, FailureKind | None]] = Counter()
         for sample in result.samples:
-            if sample.passed:
+            # A sample a judge left undecided did not pass and is not a
+            # failure: there is nothing to attribute.
+            if sample.passed or sample.undecided:
                 continue
             # A failed delivery is identified by its stated cause, not by
             # the first check that did not hold — there is none, every

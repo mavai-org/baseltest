@@ -53,7 +53,8 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
         f"{indent}statistics:",
         f"{indent}  observed: {record.observed_rate:.6f}",
         f"{indent}  successes: {record.successes}",
-        f"{indent}  failures: {record.samples_executed - record.successes}",
+        # Trials a judge left undecided are neither successes nor failures.
+        f"{indent}  failures: {record.samples_executed - record.successes - record.undecided}",
     ]
     if record.failure_distribution:
         lines.append(f"{indent}  failureDistribution:")
@@ -77,6 +78,8 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
                 f"{indent}      inconclusive: 0",
             ]
         )
+        if statistics.undecided:
+            lines.append(f"{indent}      undecided: {statistics.undecided}")
         if statistics.standings:
             # The binding standings block (amendment 2026-07-28): counts
             # and the observed fraction only, the optional flag stated on
@@ -103,6 +106,12 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
                         f"{indent}            observedFraction: {row.observed_fraction:.6f}",
                     ]
                 )
+                # On a judged check, the trials its judge left undecided, by
+                # cause; stated only when there are any.
+                if row.cannot_judge:
+                    lines.append(f"{indent}            cannotJudge: {row.cannot_judge}")
+                if row.judge_undelivered:
+                    lines.append(f"{indent}            judgeUndelivered: {row.judge_undelivered}")
                 # The check's stated structure and obtained-value exemplars
                 # (structured-row amendment): content in values only.
                 if row.path is not None:

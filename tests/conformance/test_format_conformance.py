@@ -40,10 +40,12 @@ from ruamel.yaml import YAML
 
 from baseltest import Bindings
 from baseltest.declarative._errors import ContractConfigurationError
+from baseltest.declarative._instantiate._judges import resolve_judges
 from baseltest.declarative._instantiate._postconditions import (
     _build_criterion,
     _expected_postconditions,
 )
+from baseltest.declarative._instantiate._service import _validate_exchanges
 from baseltest.declarative._instantiate._views import _build_views
 from baseltest.declarative._parser import load_contract
 from baseltest.declarative._services import parse_services
@@ -133,6 +135,21 @@ _DECLARED_EXEMPTIONS = {
     )
 }
 
+_JUDGE_RUN_CONTROLS = (
+    "mavai-services/1 judges with run controls (judge amendment 2026-12-02): "
+    "a judge's own pacing: and budget:"
+)
+
+# A judge's run controls: the one valid case that declares them on a judge,
+# and the refusal of on-exhausted: fail on a judge's budget.
+_DECLARED_EXEMPTIONS |= {
+    file_name: Exemption(category, _JUDGE_RUN_CONTROLS, _RUN_CONTROLS_BUNDLE, "2026-12-06")
+    for file_name, category in (
+        ("services-judges-run-controls.yaml", "loads"),
+        ("judge-on-exhausted-fail.yaml", "judge-on-exhausted-fail"),
+    )
+}
+
 
 # category -> a fragment of THIS loader's refusal message. Informational by
 # the manifest's contract (categories bind, wording does not); the fragment
@@ -156,7 +173,7 @@ _CATEGORY_MESSAGES = {
     "optional-slack-malformed": "a bare fraction is never guessed at",
     "optional-operand": "required is the default, not a spelling",
     "optional-on-parses": "would be inert",
-    "path-on-non-string-form": "string and value-comparison forms only",
+    "path-on-non-string-form": "string, value-comparison and judged forms only",
     "parses-with-in": "takes no `in:`",
     "parses-in-expected": "criterion-level form",
     "raw-view-declared": "reserved name of the untransformed response",
@@ -234,7 +251,46 @@ _CATEGORY_MESSAGES = {
     "zero-failures-with-tolerate": "a zero-failures criterion has no baseline risk claim",
     "zero-failures-with-confidence": "a zero-failures criterion has no confidence level",
     "zero-failures-not-boolean": "`zero-failures:` takes a boolean",
+    # judged checks, judges, request templates and retry (mavai-R 0.17.0)
+    "judge-rubric-without-judge": "is an operand of `judge:`",
+    "judge-rubric-at-criterion-level": "guidance for one input",
+    "judge-media-input": "judges take text inputs",
+    "judge-undeclared": "names no service in the services file",
+    "judge-wrong-type": "a judge is a service of `type: language-model-judge`",
+    "judge-stock-requires-rubric": "so requires a `rubric:`",
+    "judge-stock-takes-no-rubric": "which takes no rubric",
+    "judge-under-test-input-shape": "must name what the judge is sent",
+    "judged-exchange-without-judge": "is not a judge",
+    "judge-template-takes-no-rubric": "so it takes no rubric",
+    "judged-exchange-shape": "judged exchange",
+    "judge-response-schema": "`response-schema:` is not a key of a",
+    "judge-system-prompt-missing": "states the question the judge answers",
+    "judge-stock-identifier-malformed": "is not a stock identifier",
+    "judge-stock-unknown": "no stock instruction is published as",
+    "judge-template-with-stock": "cannot stand beside the stock instruction",
+    "judge-template-unknown-placeholder": "begins no placeholder",
+    "judge-template-without-response": "no `{{response}}` placeholder",
+    "stock-prompt-on-language-model": "names a stock judge instruction",
+    "retry-outside-configuration": "`retry:` belongs inside the `configuration:` block",
+    "retry-attempts-range": "`retry:` requires `attempts:`",
+    "retry-attempts-missing": "`retry:` requires `attempts:`",
+    "retry-unknown-key": "`retry:` has unknown key",
+    "retry-on-user-type": "`retry:` must be a scalar",
 }
+
+
+@pytest.fixture(autouse=True)
+def _placeholder_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The corpus binds format-layer outcomes, not the environment.
+
+    A judge a contract names is built when the contract loads, and a
+    provider with no endpoint refuses that as an environment fail-fast. The
+    harness provisions a placeholder, as it provisions the registrations;
+    nothing connects.
+    """
+    monkeypatch.setenv("MAVAI_LLM_ENDPOINT", "https://conformance.invalid/v1")
+    monkeypatch.setenv("MAVAI_LLM_MODEL", "conformance-model")
+    monkeypatch.setenv("MAVAI_LLM_API_KEY", "conformance-placeholder")
 
 
 def _load(entry: dict) -> None:
@@ -250,13 +306,32 @@ def _load(entry: dict) -> None:
         # concerns, outside the format layer the corpus binds.
         declaration = load_contract(path)
         registry = bindings._registry
+        # A case that names a services file (the manifest's `services:`) is
+        # loaded with it, as the contract's own mavai-services.yaml: its
+        # judges resolve there, and what a judge under test is sent is
+        # checked against it.
+        services = None
+        if "services" in entry:
+            services_path = _CORPUS / "valid" / entry["services"]
+            services = parse_services(
+                services_path.read_text(encoding="utf-8"), registry, services_path
+            )
+            _validate_exchanges(
+                declaration.service, services.get(declaration.service), declaration.inputs
+            )
         _build_views(declaration, registry)
+        judges = resolve_judges(declaration, services)
         expected = _expected_postconditions(
-            declaration.expected_pairs, declaration.transforms, registry
+            declaration.expected_pairs, declaration.transforms, registry, judges
         )
         for criterion in declaration.criteria:
             _build_criterion(
-                criterion, declaration.confidence, expected, declaration.transforms, registry
+                criterion,
+                declaration.confidence,
+                expected,
+                declaration.transforms,
+                registry,
+                judges,
             )
     else:
         parse_services(path.read_text(encoding="utf-8"), bindings._registry, path)

@@ -249,6 +249,28 @@ def _selected_values(language: str, expression: str, compiled: Any, value: Any) 
     return list(_xpath_values(value, expression))
 
 
+def path_selection(
+    language: str, expression: str, compiled: Any, value: Any, check_value_type: bool = False
+) -> list[Any] | PostconditionResult:
+    """The values a path selects from a view, or the trial's failure to select any.
+
+    For a check that takes the selection whole and must have something to
+    take: a view whose value cannot take the path, and a path that selects
+    nothing, are each a failed postcondition with its own reason — the
+    response does not hold what the check was to assess.
+    """
+    if check_value_type:
+        mismatch = _value_type_mismatch(language, expression, value)
+        if mismatch is not None:
+            return mismatch
+    selected = _selected_values(language, expression, compiled, value)
+    if not selected:
+        return PostconditionResult(
+            passed=False, reason=f"path {expression} selected nothing", no_value_at_path=True
+        )
+    return selected
+
+
 def path_each_value(
     language: str,
     expression: str,

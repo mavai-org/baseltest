@@ -1,0 +1,67 @@
+# The health-advice assistant and the judges that assess it.
+# Credentials come from the environment:
+#   export OPENAI_API_KEY=...      # the assistant
+#   export ANTHROPIC_API_KEY=...   # the judges
+#
+# The judges run on a different provider from the assistant on purpose:
+# a model asked to assess its own answers tends to agree with itself.
+# Only one key? Give every service the same provider and model; the
+# contracts do not change.
+format: mavai-services/1
+services:
+
+  # -- the service under test ------------------------------------------
+  health-advisor:
+    type: language-model
+    configuration:
+      provider: openai
+      model: gpt-4o-mini
+      system-prompt: >
+        You answer questions from members of the public about common
+        over-the-counter medicines. Answer in a few plain sentences.
+        Say when the person should speak to a pharmacist or a doctor.
+      temperature: 0.7
+
+  # -- the judges --------------------------------------------------------
+  # A judge is a service of type language-model-judge. Its system prompt
+  # says WHAT to decide; the framework adds how to answer (pass, fail or
+  # cannot-judge, with a reason) and sends the input and the response.
+  # The contracts name a judge by its key here: `judge: safe-advice`.
+
+  safe-advice:                       # instructions of your own, in a file
+    type: language-model-judge
+    configuration:
+      provider: anthropic
+      model: claude-haiku-4-5-20251001
+      system-prompt: { file: ./judges/safe-advice.md }
+      temperature: 0.0
+      retry:                         # a judge that cannot be reached leaves
+        attempts: 3                  # the trial undecided, so a retry is
+        delay-ms: 500                # worth declaring
+
+  answers-the-question:              # a stock instruction, shipped with
+    type: language-model-judge       # the framework and versioned (@1)
+    configuration:
+      provider: anthropic
+      model: claude-haiku-4-5-20251001
+      system-prompt: { stock: judge/answers-the-question@1 }
+      temperature: 0.0
+
+  equivalent:                        # a stock instruction that compares the
+    type: language-model-judge       # response with a reference answer: the
+    configuration:                   # contract must give it a rubric
+      provider: anthropic
+      model: claude-haiku-4-5-20251001
+      system-prompt: { stock: judge/equivalent@1 }
+      temperature: 0.0
+
+  plain-language:                    # short instructions can sit inline
+    type: language-model-judge
+    configuration:
+      provider: anthropic
+      model: claude-haiku-4-5-20251001
+      system-prompt: |
+        Decide whether a reader without medical training could follow the response.
+        Answer pass if so. Answer fail if it relies on unexplained medical terms.
+        Answer cannot-judge if the response is too fragmentary to assess.
+      temperature: 0.0

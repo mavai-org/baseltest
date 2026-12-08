@@ -10,7 +10,7 @@ from pathlib import Path
 from baseltest.reporting import render_run_plan
 
 from .._errors import ContractConfigurationError
-from .._instantiate import optimize_definition
+from .._instantiate import optimize_definition, resolve_judges
 from .._optimize import OptimizationDeclaration
 from .._parser import load_contract
 from .._registrations import discover_registrations
@@ -73,6 +73,8 @@ def optimize(
     registry = bindings._registry if bindings is not None else discover_registrations(contract_path)
     services = discover_services(contract_path, registry)
     definition = optimize_definition(declaration, services, registry)
+    # The judges the contract names, resolved once for every iteration.
+    judges = resolve_judges(declaration, services)
     entries = _select_entries(definition, run_id, all_entries)
     samples = (
         samples_per_iteration
@@ -90,7 +92,14 @@ def optimize(
                 print(f"note: {note}")
         outcomes.append(
             _drive_optimization(
-                declaration, definition, entry, samples, Path(optimizations_dir), emit, registry
+                declaration,
+                definition,
+                entry,
+                samples,
+                Path(optimizations_dir),
+                emit,
+                registry,
+                judges,
             )
         )
     return tuple(outcomes)

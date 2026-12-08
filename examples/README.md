@@ -196,3 +196,16 @@ The artefact in `_baseltest/optimizations/` carries the full history — every p
 Want a third model in the comparison? Uncomment the apertus entry and `export PUBLICAI_API_KEY=...`. Apertus's hosted endpoint has no structured-output support, so `explore` runs that configuration *without* the declared `response-schema:` and says so in a console note — the system prompt still states the output shape, which keeps the comparison fair.
 
 One design note the grid makes visible: the guide's version of this service declares a `response-schema:`. Providers differ in structured-output support (openai and anthropic honour a schema; apertus's hosted endpoint does not), and an exploration handles the mix honestly: a schema-less provider in the grid is invoked *without* the schema, announced by a console note — never silently, and never by abandoning the run. Under `measure` and `test` the same situation stays a hard refusal, because there the schema is part of the measured population's identity. When you explore across providers, carry the output shape in the system prompt — as this example does — so every model gets the same instructions and the comparison stays fair.
+
+## `health-advice/` — a language model as judge
+
+Is the advice *safe*? Is it *correct*? No string comparison can say. This example puts those questions to a second language model: `judge:` is a postcondition form beside `contains:` and `matches:`, a `rubric:` gives a judge one input's reference answer, and two further contracts test the judge itself against answers a person has already decided, one for each direction it can be wrong in. Needs credentials for the two declared providers; `basel check` validates all four contracts offline. See its [README](health-advice/README.md).
+
+```bash
+cd examples/health-advice
+basel check health-advice.yaml       # the judges resolve, no request sent
+basel test  health-advice.yaml       # safe, on topic, readable
+basel test  dosage-advice.yaml       # correct, against a rubric per input
+basel test  safe-advice-fails-unsafe.yaml   # does the judge catch unsafe advice?
+basel test  safe-advice-passes-safe.yaml    # does it let safe advice through?
+```

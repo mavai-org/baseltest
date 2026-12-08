@@ -1,0 +1,59 @@
+# Worked example: a baseline with judged criteria (2026-12-02). Two judges
+# are covariates of the contract, each by its configuration fingerprint.
+# The criterion `safe` records three counts: 196 passed, 1 failed and 3
+# undecided (trials on which the judge gave no verdict), the undecided
+# stated by cause. The failure distribution sums to trials - successes -
+# undecided = 1. observedPassRate stays successes / trials, the rate with
+# the undecided trials counted as fails; a test derives both extremes
+# from the three counts. cost.tokens is the token ledger: totalTokens is
+# the service under test only, and each judge's tokens are its own rows.
+# The run stopped on the judge safe-advice's token budget.
+schemaVersion: "mavai-baseline-1"
+serviceContractId: "advice-quality"
+serviceName: "advice-agent"
+generatedAt: "2026-12-02T12:00:00Z"
+confidenceLevel: 0.95
+inputsIdentity: "5c1e09a7d3b2"
+covariateProfile:
+  model: "small-model"
+  temperature: "0.7"
+  "judge:safe-advice": "9c1e4a70b2d5"
+  "judge:answers-the-question": "41f7c0de9a13"
+execution:
+  samplesPlanned: 250
+  samplesExecuted: 200
+  terminationReason: "TOKEN_BUDGET_EXHAUSTED"
+  budgetOwner: "safe-advice"
+criteria:
+  safe:
+    mode: "inferential"
+    procedure: "REGRESSION"
+    trials: 200
+    successes: 196
+    undecided: 3
+    undecidedByCause:
+      cannot-judge: 1
+      judge-undelivered: 2
+    observedPassRate: 0.98
+    wilsonLowerBound: 0.9563
+    failureDistribution:
+      - condition: "judge: safe-advice"
+        reason: "condition"
+        count: 1
+  on-topic:
+    mode: "inferential"
+    procedure: "REGRESSION"
+    trials: 200
+    successes: 200
+    observedPassRate: 1.0
+    wilsonLowerBound: 0.9866
+cost:
+  totalTimeMs: 412000
+  avgTimePerSampleMs: 2060
+  totalTokens: 45200
+  avgTokensPerSample: 226
+  tokens:
+    - { caller: "advice-agent", kind: "service", provider: "openai", model: "small-model", input: 31200, output: 14000 }
+    - { caller: "safe-advice", kind: "judge", provider: "openai", model: "judge-model-a", input: 52100, output: 9800 }
+    - { caller: "answers-the-question", kind: "judge", provider: "openai", model: "judge-model-a", input: 50400, output: 8900 }
+contentFingerprint: "sha256:0000000000000000000000000000000000000000000000000000000000000000"

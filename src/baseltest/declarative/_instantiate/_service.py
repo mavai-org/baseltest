@@ -12,9 +12,12 @@ from typing import Any
 from baseltest.contract import FileInput, MessageParts, Reply
 
 from .._errors import ContractConfigurationError
+from .._judging._request import template_reads_rubric
+from .._parser._model import JudgedExchange
 from .._providers import require_media, resolve_provider
 from .._registry import Registry
 from .._services import LanguageModelParameters, ServiceDefinition
+from .._services._language_model_judge import JUDGE_TYPE_NAME
 from .._signatures import value_fits as _value_fits
 
 
@@ -26,6 +29,40 @@ def _splat_tuple_invoke(invoke: Callable[..., str | Reply]) -> Callable[[Any], s
         return invoke(*value) if isinstance(value, tuple) else invoke(value)
 
     return wrapped
+
+
+def _validate_exchanges(
+    service: str, definition: ServiceDefinition | None, inputs: Sequence[Any]
+) -> None:
+    """A judge under test takes judged exchanges, and nothing else does.
+
+    A judged exchange names what a judge is sent (``input:``, ``response:``
+    and an optional ``rubric:``). A judge given another shape, a positional
+    list among them, is refused; so is a judged exchange given to a service
+    that is not a judge.
+    """
+    judge = definition is not None and definition.type.name == JUDGE_TYPE_NAME
+    for index, value in enumerate(inputs, start=1):
+        named = isinstance(value, JudgedExchange)
+        if judge and not named:
+            raise ContractConfigurationError(
+                f"service {service!r} is a judge: input {index} ({value!r}) must name what "
+                "the judge is sent, as an entry with `input:`, `response:` and an optional "
+                "`rubric:`"
+            )
+        if named and judge and len(value) == 3:
+            template = definition.configuration.request_template  # type: ignore[union-attr]
+            if template is not None and not template_reads_rubric(template):
+                raise ContractConfigurationError(
+                    f"service {service!r} declares a `request-template:` with no "
+                    f"`{{{{rubric}}}}` placeholder, so it takes no rubric: input {index} "
+                    "gives one — remove the `rubric:`, or add `{{rubric}}` to the template"
+                )
+        if named and not judge:
+            raise ContractConfigurationError(
+                f"service {service!r} is not a judge: input {index} is a judged exchange "
+                "(an entry with `response:`), which is the input of a judge under test"
+            )
 
 
 def _validate_inputs(service: str, fn: Callable[..., str | Reply], inputs: Sequence[Any]) -> None:
