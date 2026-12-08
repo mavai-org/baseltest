@@ -136,29 +136,16 @@ _DECLARED_EXEMPTIONS = {
 }
 
 _JUDGE_RUN_CONTROLS = (
-    "mavai-services/1 judges with run controls (judge amendment 2026-12-02): the case "
-    "is loaded with services-judges.yaml, whose judge declares pacing: and budget:"
+    "mavai-services/1 judges with run controls (judge amendment 2026-12-02): "
+    "a judge's own pacing: and budget:"
 )
 
-# The judged cases the corpus loads with services-judges.yaml. That file's
-# judge declares run controls, so it is refused here and every case that
-# depends on it with it.
+# A judge's run controls: the one valid case that declares them on a judge,
+# and the refusal of on-exhausted: fail on a judge's budget.
 _DECLARED_EXEMPTIONS |= {
     file_name: Exemption(category, _JUDGE_RUN_CONTROLS, _RUN_CONTROLS_BUNDLE, "2026-12-06")
     for file_name, category in (
-        ("services-judges.yaml", "loads"),
-        ("contract-judge-criterion.yaml", "loads"),
-        ("contract-judge-postconditions.yaml", "loads"),
-        ("contract-judge-per-input-rubric.yaml", "loads"),
-        ("contract-judge-under-test.yaml", "loads"),
-        ("judge-undeclared.yaml", "judge-undeclared"),
-        ("judge-wrong-type.yaml", "judge-wrong-type"),
-        ("judge-stock-requires-rubric-criterion.yaml", "judge-stock-requires-rubric"),
-        ("judge-stock-requires-rubric-input.yaml", "judge-stock-requires-rubric"),
-        ("judge-stock-takes-no-rubric.yaml", "judge-stock-takes-no-rubric"),
-        ("judge-under-test-input-shape.yaml", "judge-under-test-input-shape"),
-        ("judge-under-test-positional-list.yaml", "judge-under-test-input-shape"),
-        ("judged-exchange-without-judge.yaml", "judged-exchange-without-judge"),
+        ("services-judges-run-controls.yaml", "loads"),
         ("judge-on-exhausted-fail.yaml", "judge-on-exhausted-fail"),
     )
 }
@@ -268,6 +255,12 @@ _CATEGORY_MESSAGES = {
     "judge-rubric-without-judge": "is an operand of `judge:`",
     "judge-rubric-at-criterion-level": "guidance for one input",
     "judge-media-input": "judges take text inputs",
+    "judge-undeclared": "names no service in the services file",
+    "judge-wrong-type": "a judge is a service of `type: language-model-judge`",
+    "judge-stock-requires-rubric": "so requires a `rubric:`",
+    "judge-stock-takes-no-rubric": "which takes no rubric",
+    "judge-under-test-input-shape": "must name what the judge is sent",
+    "judged-exchange-without-judge": "is not a judge",
     "judge-template-takes-no-rubric": "so it takes no rubric",
     "judged-exchange-shape": "judged exchange",
     "judge-response-schema": "`response-schema:` is not a key of a",

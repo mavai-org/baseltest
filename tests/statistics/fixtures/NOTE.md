@@ -6,7 +6,8 @@ upstream `mavai-R/inst/cases/*.json`), used by
 `tests/statistics/test_conformance.py` to validate this package against the
 reference implementation.
 
-Pinned at `mavai-R` **`v0.17.0`**: Statistical Companion 1.7.1, methodology
+Pinned at `mavai-R` **`v0.17.1`** (a corpus-only release: of the files below only
+`manifest.json` changes from `v0.17.0`, in its `fixtureVersion`): Statistical Companion 1.7.1, methodology
 1.7.1, fixture schema 2. `v0.17.0` adds the informational suite
 `judged_criterion_verdict` (vendored under `../../conformance/judged/`, where
 the emitter is held to it); of the files below only `manifest.json` changes

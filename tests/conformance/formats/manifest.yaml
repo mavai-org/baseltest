@@ -204,7 +204,8 @@ corpus:
   - { file: contract-judge-postconditions.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions; evaluation order, 2026-12-02)", services: services-judges.yaml }
   - { file: contract-judge-per-input-rubric.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-CONTRACT-FORMAT.md Part I (judged postconditions, 2026-12-02)", services: services-judges.yaml }
   - { file: contract-judge-under-test.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)", services: services-judges.yaml }
-  - { file: services-judges.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02); §II.8" }
+  - { file: services-judges.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)" }
+  - { file: services-judges-run-controls.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02); §II.8" }
   - { file: services-judge-name-mismatch.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (judge amendment, 2026-12-02)" }
   - { file: services-judge-request-template.yaml, format: mavai-services/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)" }
   - { file: contract-judge-request-template.yaml, format: mavai-contract/1, outcome: loads, spec: "MAVAI-SERVICES-FORMAT.md §II.3 (request template, 2026-12-06)", services: services-judge-request-template.yaml }
