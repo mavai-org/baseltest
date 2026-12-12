@@ -9,6 +9,8 @@ carry breaking changes; each says so in its first line.
 
 ## [Unreleased]
 
+## [0.29.0] — unreleased
+
 **New: a language model as judge; breaking: verdict records move to verdict-1.12, and an HTTP 429 no longer aborts a run.** Whether advice is *safe*, or an answer *means the same* as a reference, is not something `contains:` or `matches:` can decide. `judge: <service-name>` puts the question to a second language model. It is a postcondition form, and goes wherever `contains:` goes: as a criterion's form, in a `postconditions:` list, or under an input's `expected:`, where it may carry a `rubric:` for that input. `examples/health-advice/` is a worked example, and the User Guide describes the form and the type in full.
 
 - **The judge is a service.** `type: language-model-judge` takes the `language-model` keys except `response-schema:`, which it fixes: a judge answers with its reasoning and `pass`, `fail` or `cannot-judge`. Its `system-prompt:` says what to decide, inline, from a file, or as a stock instruction shipped with the package (`{ stock: judge/answers-the-question@1 }`, `judge/equivalent@1`, `judge/refused@1`). A stock instruction is a starting point, not a claim of accuracy for your domain. Every judge a contract names is resolved before any sample, by every verb, `basel check` included.
@@ -31,7 +33,9 @@ carry breaking changes; each says so in its first line.
 
 **API.** New in `baseltest.contract`: `JudgeReference`, `JudgeReport`, `JudgeCall`, `UndecidedCause`, `Postcondition.judge`, `PostconditionResult.undecided`, `.judge_report` and `.defect`, `Outcome.UNDECIDED`, `BaselineCount.undecided`, `InstrumentDefectError` and `ServiceDeliveryError.status`. `TrialEvaluation` and `CriterionTally` keep undecided trials apart, and `PostconditionStanding` gains `undecided`, `cannot_judge` and `judge_undelivered`. New in `baseltest.statistics`: `BothWaysVerdict`, `decide_both_ways`, `InconclusiveCause`. In `baseltest.engine`: `CriterionResult.both_ways`, `.judges` and `.inconclusive_cause`, `JudgeActivity`, `RunStop`, `RunResult.stop`, `.overall_undecided` and `.overall_failures`. **Changed:** with undecided trials, read a criterion's verdict from `CriterionResult.verdict`, not from `decision.verdict`: `decision` is then the decision with the undecided trials counted as failures. `execute` raises `InstrumentDefectError` when a judge stops the run; its `stopped_run` is the run so far.
 
-**Conformance.** The verdict schema, the three artefact schemas, the judged-criterion cases and the 1.12 worked examples are vendored from mavai-R ahead of its 0.17.0 release (`tests/conformance/interchange/`, `tests/conformance/judged/`). Every judged-criterion case passes through the engine's own decision, trial evaluation and baseline resolution.
+**Conformance.** The verdict schema, the three artefact schemas, the judged-criterion cases and the 1.12 worked examples are vendored from mavai-R v0.17.1 (`tests/conformance/interchange/`, `tests/conformance/judged/`). Every judged-criterion case passes through the engine's own decision, trial evaluation and baseline resolution.
+
+**The bundled report renderer is mavai 0.25.0**, which shows a zero-failures criterion as decided by observation (verdict-1.11's `mode`), never as a threshold of 1. It renders verdict-1.12 records, but does not yet show the judge block, undecided counts or the cause of an INCONCLUSIVE: the console and the verdict record carry them.
 
 ## [0.28.0] — 2026-11-16
 
