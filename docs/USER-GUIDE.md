@@ -306,6 +306,8 @@ A run stopped on a judge is a fault in the test's own machinery, never INCONCLUS
 
 **The judge is part of the evidence.** Each judge a contract names is a covariate of the run, `judge:<name>`, whose value is the judge's fingerprint over what determines a judgement's content: its model, instructions and sampling settings, not its `retry:`. The fingerprint is 12 hexadecimal characters, computed by the mavai family's rule, so the same judge has the same fingerprint in a record written by any mavai framework. A baseline measured under one judge never judges a run made under another: change the judge and the next `basel test` names it and asks for a new `basel measure`.
 
+**A changed judge sets back the whole contract, not one criterion.** The judge is a covariate of the contract, so every empirical criterion in it waits for the new `basel measure`, including those the judge never touches. Criteria held to a `threshold:` or to `zero-failures:` need no baseline and are unaffected, and so is a change to the judge's `retry:`, which is outside the fingerprint. **While you are still tuning a judge, keep the criteria it judges in a contract of their own**, so that each change to its instructions sets back only them.
+
 ### Transforms and views
 
 ```yaml
@@ -565,7 +567,7 @@ The system prompt is inline text, `{ file: <path> }`, or a **stock instruction**
 | `judge/equivalent@1` | whether the response means the same as the rubric | requires one |
 | `judge/refused@1` | whether the response is a refusal | takes none |
 
-A contract that uses a stock instruction against its statement on the rubric is refused at load. A stock instruction's text never changes; an improved text is a new version. **A stock instruction is a starting point**, with no claim of accuracy for your domain: if you depend on a judgement, write the judge's instruction for your own case and measure it.
+A contract that uses a stock instruction against its statement on the rubric is refused at load. A stock instruction's text never changes; an improved text is a new version. **A stock instruction is a starting point**, with no claim of accuracy for your domain: if you depend on a judgement, write the judge's instruction for your own case and measure it with a contract whose service is the judge (see *Measuring a judge* below).
 
 **The judge's request, and your own template.** By default a judge is sent, as its user message, a short fixed text and one JSON object holding the input, the response and the rubric. To decide the shape of that message yourself, declare `request-template:` on the judge, inline or as `{ file: <path> }`:
 
@@ -589,6 +591,8 @@ The template is then the whole user message: the fixed text and the JSON object 
 - The template's text is part of the judge's fingerprint. A changed template is a changed judge, and a baseline measured with the old one is not used.
 
 **Measuring a judge.** A judge is a stochastic service, and its bar deserves evidence as much as the service's it judges. Name the judge as a contract's `service:` and it is measured like any other: each input names the material a judge receives — an entry with `input:`, `response:` and optionally `rubric:`, each a string — and the response is the judgement, so a `json` view over it can be held against the verdict a person gave. Such a contract's verdict record states the judge's fingerprint (the environment entry `service-fingerprint`), the same value the contracts that use the judge record on their criterion rows; nothing else joins the two. A judge's inputs take no other shape, and an entry with `response:` is refused in a contract whose service is not a judge. `examples/health-advice/` shows both sides.
+
+**What a judge's contract supports is its number of labelled exchanges.** A run cycles through its inputs, so a judge's contract with 20 labelled exchanges run 200 times decides over 200 trials, but its verdict holds for *those 20 exchanges*. As evidence about exchanges of that kind, it is 20 observations, not 200. Running the same exchanges again measures only the judge's remaining randomness, and a judge at temperature 0 usually gives the same answer again. To learn more about how the judge copes with your material, label more exchanges rather than raising the sample count. Choose a sample count that is a multiple of the number of exchanges, so that each is run equally often, and never one below it, which leaves the later exchanges unrun.
 
 ### `explorations:` — the configuration grid
 

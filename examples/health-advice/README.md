@@ -116,3 +116,7 @@ inputs:
 One contract over both kinds would report a single agreement rate, and a judge that failed everything could still score well on it. Two contracts show which way the judge errs.
 
 Run both before trusting `health-advice.yaml`'s verdict, and again whenever the judge changes. Keep some labelled answers aside that you never look at while wording the judge's instructions: a judge measured only on the answers it was tuned on will look better than it is.
+
+These two contracts' verdicts hold for their labelled answers. Running the same answers more often measures only the judge's remaining randomness; to learn more about how the judge copes with health advice, label more answers.
+
+While you are still wording a judge's instructions, keep the criteria it judges in a contract of their own. A changed judge makes every empirical criterion of a contract that names it wait for a new `basel measure`, not only the criteria it judges.
