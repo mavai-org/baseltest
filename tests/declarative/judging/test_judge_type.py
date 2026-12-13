@@ -626,7 +626,10 @@ class TestAJudgedExchangeOutsideAJudgesContract:
         'inputs:\n  - input: "a question"\n    response: "an answer"\n'
     )
 
-    def test_it_is_refused_at_load(self, tmp_path: Path, endpoint: Endpoint) -> None:
+    def test_it_is_refused_at_load(
+        self, tmp_path: Path, endpoint: Endpoint, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setenv("LITELLM_API_KEY", "test-key")
         (tmp_path / "mavai-services.yaml").write_text(self.SERVICES, encoding="utf-8")
         path = tmp_path / "contract.yaml"
         path.write_text(self.CONTRACT, encoding="utf-8")

@@ -250,6 +250,10 @@ class TestAJudgeUnderTest:
         '    rubric: "At most 4 g."\n'
     )
 
+    @pytest.fixture(autouse=True)
+    def credential(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("LITELLM_API_KEY", "test-key")
+
     def run(self, tmp_path: Path, judge: str) -> Any:
         document = services(PROMPT + "      provider: litellm\n" + judge)
         (tmp_path / "mavai-services.yaml").write_text(document, encoding="utf-8")
