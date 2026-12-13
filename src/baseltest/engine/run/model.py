@@ -7,7 +7,7 @@ outcome; those behaviours live in sibling modules that import these types.
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any
 
 from baseltest.contract import (
@@ -19,15 +19,15 @@ from baseltest.contract import (
     PostconditionStanding,
 )
 from baseltest.statistics import (
-    ComplianceVerdict,
+    BothWaysVerdict,
     ConfigurationError,
+    CriterionDecision,
     DecisionRule,
     Dimension,
     Envelopes,
+    InconclusiveCause,
     ObservationalVerdict,
     OverallVerdict,
-    RegressionVerdict,
-    SmokeComplianceVerdict,
     Verdict,
     type_one_envelopes,
 )
@@ -100,9 +100,123 @@ class RefusedPart:
     requirement: float | None = None
 
 
-Decision = ComplianceVerdict | SmokeComplianceVerdict | RegressionVerdict | ObservationalVerdict
+Decision = CriterionDecision
 """A judged criterion's decision: under its rule, or — for a zero-failures
 criterion — by observation."""
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeError:
+    """One judge request that produced no usable judgement.
+
+    Attributes:
+        trial: The trial's position in the run, from zero.
+        message: What went wrong, for a reader.
+        status: The HTTP status, where the provider answered with one.
+    """
+
+    trial: int
+    message: str
+    status: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeFailedTrial:
+    """One trial a judge failed, with the reasoning it gave.
+
+    A failed judged trial is the observation "the judge said fail": the
+    service failed, or the judge erred. The reasoning lets a reader see
+    which.
+
+    Attributes:
+        trial: The trial's position in the run, from zero.
+        input_index: Position of the driving input in the plan's input list.
+        reasoning: The judge's stated reasoning.
+    """
+
+    trial: int
+    input_index: int
+    reasoning: str
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeActivity:
+    """What one judge did within one criterion over a run.
+
+    The five counts cover every trial of the criterion that one of this
+    judge's checks applied to: ``passed + failed`` are the trials it
+    decided, ``cannot_judge + undelivered`` those it left undecided, and
+    ``skipped`` those it was not asked about — so its pass fraction is seen
+    to be over the trials it was asked.
+
+    Attributes:
+        name: The judge's name, as the contract names it.
+        fingerprint: The judge's identity over what determines a
+            judgement's content: the value of the run's covariate for this
+            judge, and the fingerprint the judge's own contracts record.
+        passed: Trials on which it answered pass.
+        failed: Trials on which it answered fail.
+        cannot_judge: Trials on which it answered that it cannot judge.
+        undelivered: Trials on which no usable judgement arrived, after
+            any declared retries.
+        skipped: Trials on which it was not asked: the trial had already
+            definitely failed, or the service delivered nothing to judge.
+        retries: Requests beyond the first that its declared retry policy
+            used, in all; ``None`` where the judge declares no retry.
+        undelivered_by_cause: The undelivered count by delivery cause, for
+            the judgements whose cause the delivery vocabulary names.
+        errors: The first failed judge requests, in trial order, capped.
+        errors_elided: How many more there were beyond the cap.
+        failed_trials: The first trials it failed, in trial order, capped.
+        failed_elided: How many more there were beyond the cap.
+    """
+
+    name: str
+    fingerprint: str
+    passed: int = 0
+    failed: int = 0
+    cannot_judge: int = 0
+    undelivered: int = 0
+    skipped: int = 0
+    retries: int | None = None
+    undelivered_by_cause: tuple[tuple[str, int], ...] = ()
+    errors: tuple[JudgeError, ...] = ()
+    errors_elided: int = 0
+    failed_trials: tuple[JudgeFailedTrial, ...] = ()
+    failed_elided: int = 0
+
+    @property
+    def undecided(self) -> int:
+        """Trials on which this judge gave no verdict."""
+        return self.cannot_judge + self.undelivered
+
+
+class StopReason(StrEnum):
+    """Why a run ended before its plan was complete."""
+
+    JUDGE_DEFECT = "JUDGE_DEFECT"
+
+
+@dataclass(frozen=True, slots=True)
+class RunStop:
+    """A run stopped before its plan was complete, and why.
+
+    A stopped run has no verdict: the stop is a fault in the test's own
+    machinery, never INCONCLUSIVE and never a failure of the service.
+
+    Attributes:
+        reason: The kind of stop.
+        instrument: The name of the instrument that could not be used.
+        detail: What refused it, for a reader: the instrument, the status
+            and the provider's own message.
+        samples_executed: The samples the run had taken when it stopped,
+            the one it stopped on included.
+    """
+
+    reason: StopReason
+    instrument: str
+    detail: str
+    samples_executed: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +255,13 @@ class CriterionResult:
     ``standings`` is the criterion's descriptive per-postcondition tally —
     per ``(input, check)``, the passed/failed/skipped counts over the run —
     triage data carrying no interval, threshold, or verdict of its own.
+
+    With trials a judge left undecided — in this run or in the baseline —
+    the criterion's rule is applied twice, and ``both_ways`` carries the two
+    decisions. ``decision`` is then the one least favourable to the service
+    (the undecided trials counted as failures), and the criterion's verdict
+    is ``both_ways``'s: INCONCLUSIVE where the two disagree. ``judges`` is
+    what each judge the criterion names did, in the order first named.
     """
 
     criterion: Criterion
@@ -149,11 +270,20 @@ class CriterionResult:
     decision: Decision | None
     standings: tuple[PostconditionStanding, ...] = ()
     power: PowerDisclosure | None = None
+    both_ways: BothWaysVerdict | None = None
+    judges: tuple[JudgeActivity, ...] = ()
 
     @property
     def verdict(self) -> Verdict | None:
         """The criterion's verdict; ``None`` when it is characterised only."""
+        if self.both_ways is not None:
+            return self.both_ways.verdict
         return self.decision.verdict if self.decision is not None else None
+
+    @property
+    def inconclusive_cause(self) -> InconclusiveCause | None:
+        """Why the criterion is INCONCLUSIVE, when undecided trials made it so."""
+        return self.both_ways.cause if self.both_ways is not None else None
 
     @property
     def name(self) -> str:
@@ -184,6 +314,9 @@ class SampleRecord:
             response that was judged*, which is the one thing an empty
             ``content`` and an all-skipped outcome list cannot say on
             their own: a service may legitimately answer with nothing.
+        undecided: No criterion failed this sample and at least one was
+            left undecided by a judge: the sample did not pass, and it is
+            not a failure either.
     """
 
     input_index: int
@@ -193,6 +326,7 @@ class SampleRecord:
     passed: bool
     failure_reasons: tuple[tuple[str, str], ...] = ()
     delivery_cause: DeliveryCause | None = None
+    undecided: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +371,11 @@ class RunResult:
         latency: The latency dimension's outcome, when the contract
             asserts a latency bar; composed with the functional dimension
             into ``overall``.
+        overall_undecided: Samples no criterion failed and at least one
+            left undecided: neither successes nor failures.
+        stop: Why the run ended before its plan was complete, when it did.
+            A stopped run decides nothing: its criteria carry their counts
+            so far and no decision, and ``overall`` is ``None``.
     """
 
     contract_id: str
@@ -255,7 +394,23 @@ class RunResult:
     # Per-trial first-failure attribution over the whole run, in a
     # deterministic order; empty when every trial passed.
     failure_attribution: tuple[FailureAttribution, ...] = ()
+    # Trials that needed more than one request under the service's declared
+    # retry policy: (attempts, trials) pairs, ascending; empty when every
+    # trial was answered, or failed, on its first request.
+    later_attempts: tuple[tuple[int, int], ...] = ()
     latency: "LatencyEvaluation | None" = None
+    overall_undecided: int = 0
+    stop: RunStop | None = None
+
+    @property
+    def samples_executed(self) -> int:
+        """The samples the run took: the plan's, unless the run stopped early."""
+        return self.stop.samples_executed if self.stop is not None else self.plan.samples
+
+    @property
+    def overall_failures(self) -> int:
+        """Samples at least one criterion definitely failed."""
+        return self.samples_executed - self.overall_successes - self.overall_undecided
 
     @property
     def composite(self) -> Verdict | None:

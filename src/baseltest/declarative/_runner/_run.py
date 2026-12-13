@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from baseltest.baseline import BaselineRecord, write_baseline
+from baseltest.contract import InstrumentDefectError
 from baseltest.engine import (
     ConfigurationRefusedError,
     Dimension,
@@ -24,6 +25,7 @@ from baseltest.reporting import (
     BaselineDisclosure,
     ClaimDisclosure,
     RunDesign,
+    ServiceDisclosure,
     render_latency_planning,
     render_run,
     render_run_plan,
@@ -32,9 +34,15 @@ from baseltest.reporting import (
 )
 from baseltest.statistics import RegressionVerdict
 
-from .._instantiate import BaselineContext, descriptive_view_fingerprints, instantiate
+from .._instantiate import (
+    BaselineContext,
+    descriptive_view_fingerprints,
+    instantiate,
+    judge_disclosure,
+)
 from .._parser import FORMAT_IDENTIFIER
 from .._registry import Bindings
+from .._services import JUDGE_TYPE_NAME, judge_fingerprint
 from .._sizing import ResolvedSizing
 from ._load import LoadedContract, load_for_run
 from ._shared import DEFAULT_BASELINE_DIR, _tty_progress
@@ -91,6 +99,10 @@ def run(
             no outcome of this size can demonstrate under verification
             intent — naming every applicable code. Under ``test`` with a
             verdict directory, the refused record is written first.
+        InstrumentDefectError: A judge could not be used as configured: the
+            run stopped on that sample, with no verdict. Under ``test`` with
+            a verdict directory, the stopped run's record — its counts so
+            far and the reason it stopped — is written first.
     """
     run_mode = RunKind(mode) if isinstance(mode, str) else mode
     if sizing_resolution is not None:
@@ -154,10 +166,30 @@ def run(
                 datetime.now(tz=UTC).isoformat(),
             )
         raise
+    except InstrumentDefectError as defect:
+        # The run stopped on an instrument it could not use. What it had
+        # produced is recorded with the reason it stopped — never a verdict —
+        # before the error goes on to whoever reports it.
+        stopped = defect.stopped_run
+        if (
+            isinstance(stopped, RunResult)
+            and stopped.stop is not None
+            and verdict_dir is not None
+            and run_mode is RunKind.TEST
+        ):
+            stopped_path = write_verdict_record(
+                stopped, Path(verdict_dir), service=_service_disclosure(declaration, services)
+            )
+            if emit:
+                print(f"run stopped: {stopped.stop.detail}")
+                print(f"verdict record written: {stopped_path.as_posix()}\n")
+        raise
 
     if verdict_dir is not None and run_mode is RunKind.TEST:
         design = _run_design(sizing_resolution, baseline_context, result)
-        verdict_path = write_verdict_record(result, Path(verdict_dir), design)
+        verdict_path = write_verdict_record(
+            result, Path(verdict_dir), design, _service_disclosure(declaration, services)
+        )
         if emit:
             print(f"verdict record written: {verdict_path.as_posix()}\n")
 
@@ -171,6 +203,9 @@ def run(
             # flag, never a resolved override path (publication hygiene).
             # Informational — baseline matching never consults these.
             **_roots_disclosure(declaration, services),
+            # Each named judge's full configuration, its retry policy
+            # included, beside the fingerprint its covariate carries.
+            **judge_disclosure(declaration, services),
         }
         record = BaselineRecord.from_run_result(
             result,
@@ -235,6 +270,28 @@ def _run_design(
             derived_threshold=weakest.derivation.threshold_real,
         )
     return RunDesign(approach=approach, claims=claims, governing=governing, baseline=baseline)
+
+
+def _service_disclosure(
+    declaration: "ContractDeclaration", services: dict[str, "ServiceDefinition"]
+) -> ServiceDisclosure | None:
+    """What a verdict record states about the service under test itself.
+
+    Its declared retry policy, so a reader sees the service was measured
+    with retry; and, when the service under test is a judge, the judge's
+    fingerprint — the value the contracts that use the judge record it
+    under. ``None`` for a service the services file does not declare.
+    """
+    definition = services.get(declaration.service)
+    if definition is None:
+        return None
+    retry = definition.type.resolved_values(definition.configuration).get("retry")
+    is_judge = definition.type.name == JUDGE_TYPE_NAME
+    return ServiceDisclosure(
+        retry_attempts=retry["attempts"] if retry else None,
+        retry_delay_ms=retry["delay-ms"] if retry else None,
+        fingerprint=judge_fingerprint(definition.configuration) if is_judge else None,
+    )
 
 
 def _roots_disclosure(

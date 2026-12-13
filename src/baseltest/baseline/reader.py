@@ -39,6 +39,8 @@ class StoredCriterion:
 
     successes: int
     trials: int
+    # Trials on which a judge gave no verdict: neither passes nor failures.
+    undecided: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +203,9 @@ def read_baseline(path: Path) -> StoredBaseline:
     criteria: dict[str, StoredCriterion] = {}
     for name, body in data.get("criteria", {}).items():
         criteria[name] = StoredCriterion(
-            successes=int(body["successes"]), trials=int(body["trials"])
+            successes=int(body["successes"]),
+            trials=int(body["trials"]),
+            undecided=int(body.get("undecided", 0)),
         )
     execution = data.get("execution", {})
     return StoredBaseline(

@@ -18,7 +18,59 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from enum import StrEnum
 from typing import Any
+
+from .errors import InstrumentDefectError
+
+
+class UndecidedCause(StrEnum):
+    """Why a judged check reached no decision.
+
+    ``CANNOT_JUDGE``: the judge answered that the material does not allow a
+    decision. ``JUDGE_UNDELIVERED``: no usable judgement arrived.
+    """
+
+    CANNOT_JUDGE = "cannot-judge"
+    JUDGE_UNDELIVERED = "judge-undelivered"
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeReference:
+    """The judge a check asks: which instrument stands behind its result.
+
+    Attributes:
+        name: The judge's name, as the contract names it.
+        fingerprint: The judge's identity over what determines a
+            judgement's content — what a run records it under.
+        declares_retry: Whether the judge declares a retry policy, so a
+            record can tell "no retry was needed" from "none was allowed".
+    """
+
+    name: str
+    fingerprint: str
+    declares_retry: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class JudgeReport:
+    """What one request to a judge came to, kept for the run's records.
+
+    Attributes:
+        reasoning: The judge's stated reasoning, when a judgement arrived.
+        delivery_cause: Why no usable judgement arrived, from the delivery
+            vocabulary, when the cause is one it names.
+        status: The HTTP status of a request the provider answered with one.
+        message: What went wrong, for a reader, when no judgement arrived.
+        attempts: How many requests were made, under the judge's declared
+            retry policy.
+    """
+
+    reasoning: str | None = None
+    delivery_cause: str | None = None
+    status: int | None = None
+    message: str | None = None
+    attempts: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,12 +90,26 @@ class PostconditionResult:
             different value: a missing field and a wrong extraction are
             different defects, and a reader must be able to tell them apart
             without inferring it from an absent excerpt.
+        undecided: Why the check reached no decision, when it reached none:
+            a check that asks an instrument of its own — a judge — may get
+            no usable answer. An undecided check did not hold and did not
+            fail: ``passed`` is ``False`` and the trial is never counted as
+            a failure of the service on its account. ``None`` for every
+            check that decided.
+        judge_report: For a check that asked a judge, what that request
+            came to. ``None`` for every other check.
+        defect: The check's instrument cannot be used as configured, and no
+            later trial could fare better: the error that says so. The check
+            is undecided, and the run stops after recording this trial.
     """
 
     passed: bool
     reason: str | None = None
     obtained: Any | None = None
     no_value_at_path: bool = False
+    undecided: str | None = None
+    judge_report: JudgeReport | None = None
+    defect: InstrumentDefectError | None = None
 
     @staticmethod
     def ok() -> "PostconditionResult":
@@ -55,6 +121,11 @@ class PostconditionResult:
         """A failing result carrying its reason."""
         return PostconditionResult(passed=False, reason=reason)
 
+    @staticmethod
+    def no_decision(cause: str, reason: str) -> "PostconditionResult":
+        """A check that reached no decision, with why and a reason to read."""
+        return PostconditionResult(passed=False, reason=reason, undecided=cause)
+
 
 @dataclass(frozen=True, slots=True)
 class Postcondition:
@@ -64,7 +135,8 @@ class Postcondition:
         name: A short label identifying the check in output and failure
             distributions (e.g. ``'contains "hello"'``).
         check: The predicate over the subject: ``(subject) ->
-            PostconditionResult``.
+            PostconditionResult`` — or, for a check that ``takes_input``,
+            ``(subject, input) -> PostconditionResult``.
         view: The name of the view the check judges; ``"raw"`` (the
             untransformed response) by default.
         applies_to_input: For a per-input expectation, the index of the
@@ -79,25 +151,39 @@ class Postcondition:
             optional-slack budget instead of failing the trial outright —
             partial credit is a double opt-in: marking a check optional
             weakens nothing until the criterion also declares a budget.
+        takes_input: Whether the check is also given the input that drove
+            the sample. Most checks judge the response alone; a judged check
+            hands the judge the input beside it, because a response is
+            assessed as an answer to something.
+        judge: The judge the check asks, when it asks one. A check that
+            makes a request of its own is not evaluated once its trial has
+            definitely failed: the request could no longer change the
+            trial's result, and is counted ``skipped``.
     """
 
     name: str
-    check: Callable[[Any], PostconditionResult]
+    check: Callable[..., PostconditionResult]
     view: str = "raw"
     applies_to_input: int | None = None
     required: bool = True
     path: str | None = None
     form: str | None = None
     expected: str | None = None
+    takes_input: bool = False
+    judge: JudgeReference | None = None
 
-    def evaluate(self, subject: Any) -> PostconditionResult:
+    def evaluate(self, subject: Any, driving_input: Any = None) -> PostconditionResult:
         """Apply the check to the resolved subject.
 
         The caller selects which checks a sample is judged against before
         evaluation (a per-input expectation reaches here only on the samples
         it applies to), so this simply runs the check — there is no
-        applicability gate to re-litigate.
+        applicability gate to re-litigate. ``driving_input`` is the input
+        that produced the response; it reaches only a check that
+        ``takes_input``.
         """
+        if self.takes_input:
+            return self.check(subject, driving_input)
         return self.check(subject)
 
 

@@ -17,7 +17,7 @@ from baseltest.contract import FileInput, MediaKind, MessageParts
 
 from .._roots import Roots  # noqa: TC001 — runtime threading
 from ._forms import _parse_form_entry
-from ._model import Form, FormDeclaration
+from ._model import Form, FormDeclaration, JudgedExchange
 from ._shape import _fail, _require_mapping
 
 _INPUT_SCALARS = (str, int, float, bool)
@@ -67,6 +67,23 @@ def _text_part(value: Any, where: str, base_dir: Path | None, roots: "Roots") ->
         except UnicodeDecodeError as error:
             raise _fail(f"{where}: `text:` file is not valid UTF-8 text: {error}") from error
     raise _fail(f"{where}: `text:` is a string or a `{{file: <path>}}` mapping")
+
+
+def _rubric_text(value: Any, where: str, base_dir: Path | None, roots: "Roots") -> str:
+    """A ``rubric:`` operand — a non-empty inline string, or ``{file: <path>}``
+    decoded as UTF-8 text. The text is guidance for the judge on this input."""
+    if isinstance(value, str) and value:
+        return value
+    if isinstance(value, dict) and set(value) == {"file"} and isinstance(value["file"], str):
+        _, data = _resolve_and_read(value["file"], f"{where}: `rubric:`", base_dir, roots)
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise _fail(f"{where}: `rubric:` file is not valid UTF-8 text: {error}") from error
+        if not text.strip():
+            raise _fail(f"{where}: `rubric:` file {value['file']!r} is empty")
+        return text
+    raise _fail(f"{where}: `rubric:` is a non-empty string or a `{{file: <path>}}` mapping")
 
 
 def _media_part(
@@ -139,6 +156,43 @@ def _normalised_input(entry: Any, where: str, base_dir: Path | None, roots: "Roo
     )
 
 
+_EXCHANGE_KEYS = ("input", "response", "rubric")
+# `response:` marks a judged exchange; an entry-level `rubric:` belongs to
+# one and is refused without it.
+_EXCHANGE_MARKERS = frozenset({"response", "rubric"})
+
+
+def _judged_exchange(entry: dict[Any, Any], where: str) -> JudgedExchange:
+    """An input entry naming what a judge under test is sent.
+
+    The entry takes ``input:``, ``response:``, an optional ``rubric:`` and
+    an optional ``expected:``, each of the first three a string. Whether the
+    contract's service is a judge is settled where the services file is
+    known.
+    """
+    unknown = sorted(str(key) for key in entry if key not in (*_EXCHANGE_KEYS, "expected"))
+    if unknown:
+        raise _fail(
+            f"{where}: a judged exchange takes `input:`, `response:`, `rubric:` and "
+            f"`expected:`, not {', '.join(f'`{key}:`' for key in unknown)}"
+        )
+    if "response" not in entry:
+        raise _fail(
+            f"{where}: `rubric:` beside `input:` belongs to a judged exchange, the input of "
+            "a judge under test, which needs `response:`; a rubric for a judged check is "
+            "written under `expected:`, beside `judge:`"
+        )
+    if "input" not in entry:
+        raise _fail(f"{where}: a judged exchange needs `input:`, what the judged service was asked")
+    for key in _EXCHANGE_KEYS:
+        if key in entry and not isinstance(entry[key], str):
+            raise _fail(
+                f"{where}: `{key}:` of a judged exchange is a string, got "
+                f"{type(entry[key]).__name__}"
+            )
+    return JudgedExchange.of(entry["input"], entry["response"], entry.get("rubric"))
+
+
 def _parse_inputs(
     value: Any, views: dict[str, str], base_dir: Path | None, roots: "Roots"
 ) -> tuple[tuple[Any, ...], tuple[tuple[int, Any, tuple[FormDeclaration, ...]], ...]]:
@@ -148,18 +202,29 @@ def _parse_inputs(
     pairs: list[tuple[int, Any, tuple[FormDeclaration, ...]]] = []
     for index, entry in enumerate(value, start=1):
         where = f"inputs entry {index}"
-        if not (isinstance(entry, dict) and set(entry) == {"input", "expected"}):
+        exchange = isinstance(entry, dict) and bool(_EXCHANGE_MARKERS & set(entry))
+        if exchange:
+            input_value: Any = _judged_exchange(entry, where)
+            if "expected" not in entry:
+                inputs.append(input_value)
+                continue
+        elif not (isinstance(entry, dict) and set(entry) == {"input", "expected"}):
             inputs.append(_normalised_input(entry, where, base_dir, roots))
             continue
-        input_value = _normalised_input(entry["input"], where, base_dir, roots)
+        else:
+            input_value = _normalised_input(entry["input"], where, base_dir, roots)
         where = f"expected for input {input_value!r}"
         expected = entry["expected"]
         if isinstance(expected, dict):
             expected = [expected]
         if not isinstance(expected, list) or not expected:
             raise _fail(f"{where}: `expected:` is a form or a non-empty list of forms")
+
+        def read_rubric(value: Any, rubric_where: str) -> str:
+            return _rubric_text(value, rubric_where, base_dir, roots)
+
         forms = tuple(
-            _parse_form_entry(_require_mapping(form_entry, where), where, views)
+            _parse_form_entry(_require_mapping(form_entry, where), where, views, read_rubric)
             for form_entry in expected
         )
         for declaration in forms:

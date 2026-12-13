@@ -23,6 +23,7 @@ from baseltest.engine import (
     Verdict,
     bar_attainment,
 )
+from baseltest.engine.naming import bounded_excerpt
 
 
 def _verdict_row(result: CriterionResult) -> tuple[str, str, str, str, str, str, str]:
@@ -35,11 +36,13 @@ def _verdict_row(result: CriterionResult) -> tuple[str, str, str, str, str, str,
     basis = criterion.provenance.origin
     if criterion.provenance.contract_ref is not None:
         basis = f"{basis} — {criterion.provenance.contract_ref}"
+    verdict = result.verdict
+    assert verdict is not None
     if isinstance(decision, ObservationalVerdict):
         # Every trial must pass; there is no rate, threshold or rule to show.
         return (
             criterion.name,
-            decision.verdict.value.upper(),
+            verdict.value.upper(),
             f"{tally.successes}/{tally.trials}",
             str(tally.trials),
             "—",
@@ -55,7 +58,7 @@ def _verdict_row(result: CriterionResult) -> tuple[str, str, str, str, str, str,
         threshold = f"{decision.requirement:g}"
     return (
         criterion.name,
-        decision.verdict.value.upper(),
+        verdict.value.upper(),
         f"{tally.successes}/{tally.trials}",
         required,
         threshold,
@@ -80,8 +83,91 @@ def _verdict_table(results: Sequence[CriterionResult]) -> list[str]:
         ]
         lines.append(("  " + "  ".join(cells)).rstrip())
         lines.extend(_decision_lines(result))
+        lines.extend(_undecided_lines(result, "      "))
         if result.verdict is Verdict.FAIL:
             lines.extend(_failure_reason_lines(result))
+        lines.extend(_judge_lines(result, "      "))
+    return lines
+
+
+def _undecided_lines(result: CriterionResult, indent: str) -> list[str]:
+    """What a reader must know of trials a judge left undecided.
+
+    How many there were and why — they count neither for the service nor
+    against it — and what they did to the verdict: nothing, where the
+    criterion is decided the same with them counted as failures and as
+    passes; or everything, where the two disagree and the criterion is
+    INCONCLUSIVE, said in one plain sentence that names the judge.
+    """
+    tally = result.tally
+    both_ways = result.both_ways
+    lines = []
+    if tally.undecided:
+        causes = ", ".join(
+            f"{count} {cause}" for cause, count in sorted(tally.undecided_causes.items())
+        )
+        lines.append(
+            f"{indent}{tally.undecided} of {tally.trials} trials undecided ({causes}) — "
+            "counted neither for the service nor against it"
+        )
+    if both_ways is None:
+        return lines
+    where = "trials" if tally.undecided else "trials of its baseline"
+    if both_ways.agree:
+        lines.append(
+            f"{indent}decided the same with the undecided {where} counted as failures and as passes"
+        )
+        return lines
+    silent = [judge.name for judge in result.judges if judge.undecided] or [
+        judge.name for judge in result.judges
+    ]
+    named = f" — no verdict from judge {', '.join(silent)}" if silent else ""
+    lines.append(
+        f"{indent}INCONCLUSIVE because of undecided {where}: counted as failures the "
+        f"criterion does not pass, counted as passes it does{named}"
+    )
+    return lines
+
+
+def _judge_lines(result: CriterionResult, indent: str) -> list[str]:
+    """Each judge the criterion names: its fingerprint and what it did.
+
+    The counts, the judgements that did not arrive and why, the first error
+    messages with their trials, and — for the trials the judge failed — the
+    judge's own reasoning. A failed judged trial is the judge reporting a
+    failure, and is worded so: the reasoning lets a reader see whether the
+    service or the judge was wrong.
+    """
+    lines = []
+    for judge in result.judges:
+        counts = (
+            f"{judge.passed} passed, {judge.failed} failed, {judge.cannot_judge} cannot-judge, "
+            f"{judge.undelivered} undelivered, {judge.skipped} skipped"
+        )
+        if judge.retries is not None:
+            counts += f"; {judge.retries} retries"
+        lines.append(f"{indent}judge {judge.name} (fingerprint {judge.fingerprint}): {counts}")
+        if judge.undelivered_by_cause:
+            by_cause = ", ".join(f"{count} {cause}" for cause, count in judge.undelivered_by_cause)
+            lines.append(f"{indent}  undelivered by cause: {by_cause}")
+        for error in judge.errors:
+            status = f"HTTP {error.status} — " if error.status is not None else ""
+            lines.append(f"{indent}  trial {error.trial}: {status}{bounded_excerpt(error.message)}")
+        if judge.errors_elided:
+            lines.append(f"{indent}  … and {judge.errors_elided} further failed request(s)")
+        if judge.failed:
+            asked = judge.passed + judge.failed + judge.undecided
+            lines.append(
+                f"{indent}  the judge {judge.name} reported {judge.failed} failure(s) in "
+                f"{asked} trials it was asked about"
+            )
+        for failed in judge.failed_trials:
+            lines.append(
+                f"{indent}    trial {failed.trial} (input {failed.input_index}): "
+                f"{bounded_excerpt(failed.reasoning)}"
+            )
+        if judge.failed_elided:
+            lines.append(f"{indent}    … and {judge.failed_elided} further failed trial(s)")
     return lines
 
 
@@ -121,13 +207,19 @@ def _smoke_lines(decision: SmokeComplianceVerdict) -> list[str]:
     return lines
 
 
-def _observation_phrase(decision: ObservationalVerdict) -> str:
-    """What a zero-failures criterion observed: a count, never a rate (§1.4.5)."""
-    if decision.trials == 0:
+def _observation_phrase(result: CriterionResult) -> str:
+    """What a zero-failures criterion observed: a count, never a rate (§1.4.5).
+
+    A trial a judge left undecided is not a failure, and is not counted as
+    one here; the undecided trials are stated on their own line.
+    """
+    tally = result.tally
+    failures = tally.trials - tally.successes - tally.undecided
+    if tally.trials == 0:
         return "no trials observed"
-    if decision.failures == 0:
-        return f"no failure observed in {decision.trials} trials — no rate is claimed"
-    return f"{decision.failures} of {decision.trials} trials failed"
+    if failures == 0:
+        return f"no failure observed in {tally.trials} trials — no rate is claimed"
+    return f"{failures} of {tally.trials} trials failed"
 
 
 def _decision_lines(result: CriterionResult) -> list[str]:
@@ -137,7 +229,11 @@ def _decision_lines(result: CriterionResult) -> list[str]:
     at the assumed common rate and what the design can detect."""
     decision = result.decision
     if isinstance(decision, ObservationalVerdict):
-        return [f"      {_observation_phrase(decision)}"]
+        return [f"      {_observation_phrase(result)}"]
+    if result.inconclusive_cause is not None:
+        # The undecided trials decide this criterion: what its rule says of
+        # either count alone is not its verdict, and is not stated as one.
+        return []
     if isinstance(decision, SmokeComplianceVerdict):
         return _smoke_lines(decision)
     if isinstance(decision, ComplianceVerdict):
@@ -199,9 +295,16 @@ def _standings_lines(result: CriterionResult, named: bool = False) -> list[str]:
     lines = [f"    standings{subject} (descriptive — counts, not verdicts):"]
     for row in result.standings:
         detail = f"{row.passed}/{row.trials} passed ({row.observed_fraction:.2f})"
+        other_undecided = row.undecided - row.cannot_judge - row.judge_undelivered
         extras = [
             f"{count} {label}"
-            for count, label in ((row.failed, "failed"), (row.skipped, "skipped"))
+            for count, label in (
+                (row.failed, "failed"),
+                (row.skipped, "skipped"),
+                (row.cannot_judge, "cannot-judge"),
+                (row.judge_undelivered, "judge-undelivered"),
+                (other_undecided, "undecided"),
+            )
             if count
         ]
         if extras:
@@ -221,7 +324,9 @@ def _characterised_lines(
             f"(observed rate {tally.observed_rate:.4f}, "
             f"variance {tally.variance:.4f})"
         ),
+        *_undecided_lines(result, "    "),
         *_failure_reason_lines(result),
+        *_judge_lines(result, "    "),
     ]
 
 
@@ -232,8 +337,10 @@ def _recorded_observation_lines(result: CriterionResult) -> list[str]:
     assert isinstance(decision, ObservationalVerdict)
     return [
         f"  criterion {result.name}: recorded (zero failures declared)",
-        f"    {_observation_phrase(decision)} — recorded, not a verdict",
+        f"    {_observation_phrase(result)} — recorded, not a verdict",
+        *_undecided_lines(result, "    "),
         *_failure_reason_lines(result),
+        *_judge_lines(result, "    "),
     ]
 
 
@@ -243,7 +350,13 @@ def _recorded_bar_lines(result: CriterionResult) -> list[str]:
     decision = result.decision
     assert isinstance(decision, ComplianceVerdict | SmokeComplianceVerdict)
     standing = bar_attainment(result)
-    if standing == "unsupportable":
+    if result.inconclusive_cause is not None:
+        note = (
+            f"    declared bar {decision.requirement}: left open by the undecided trials — "
+            "met with them counted as passes, not met with them counted as failures — "
+            "recorded, not a verdict"
+        )
+    elif standing == "unsupportable":
         note = (
             f"    declared bar {decision.requirement}: judgement unsupportable at "
             f"{result.tally.trials} samples — no outcome of this size can demonstrate "

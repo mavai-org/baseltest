@@ -8,7 +8,9 @@ file from disk. Everything here happens at load time, before any invocation.
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
+from baseltest.contract import FileInput, MessageParts
 from baseltest.engine import Intent
 from baseltest.statistics import DEFAULT_CONFIDENCE_LEVEL
 
@@ -50,6 +52,36 @@ def _resolve_form(form: FormDeclaration, anchor: str | None, where: str) -> Form
             "`parses:` on the criterion"
         )
     return replace(form, view=anchor)
+
+
+def _carries_media(value: Any) -> bool:
+    """Whether an input holds a media part (image, audio, document, file)."""
+    if isinstance(value, FileInput):
+        return True
+    return isinstance(value, MessageParts) and any(
+        isinstance(part, FileInput) for part in value.parts
+    )
+
+
+def _refuse_judge_beside_media(
+    criteria: tuple[CriterionDeclaration, ...],
+    expected_pairs: tuple[tuple[int, Any, tuple[FormDeclaration, ...]], ...],
+    inputs: tuple[Any, ...],
+) -> None:
+    """A judge is sent the input as text, so a contract cannot hold both a
+    judged form and an input with a media part: sending the text parts alone
+    would have the judge assess a response without what the service saw."""
+    declared = [form for criterion in criteria for form in criterion.forms]
+    declared.extend(form for _index, _value, forms in expected_pairs for form in forms)
+    if not any(form.form is Form.JUDGE for form in declared):
+        return
+    for index, value in enumerate(inputs, start=1):
+        if _carries_media(value):
+            raise _fail(
+                f"inputs entry {index} carries a media part, and the contract declares a "
+                "`judge:` form — judges take text inputs in this version, so a judged "
+                "contract cannot hold an image, audio, document or file input"
+            )
 
 
 def parse_contract(text: str, source_path: Path | None = None) -> ContractDeclaration:
@@ -130,6 +162,8 @@ def parse_contract(text: str, source_path: Path | None = None) -> ContractDeclar
             )
             for input_index, input_value, declarations in expected_pairs
         )
+
+    _refuse_judge_beside_media(criteria, expected_pairs, inputs)
 
     confidence = data.get("confidence", DEFAULT_CONFIDENCE_LEVEL)
     if not isinstance(confidence, int | float) or not 0 < float(confidence) < 1:

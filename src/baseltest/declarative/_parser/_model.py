@@ -42,6 +42,24 @@ class Form(StrEnum):
     CONTAINS_SET = "contains-set"
     COUNT_EQUALS = "count-equals"
     SET_OF = "set-of"
+    JUDGE = "judge"
+
+
+class JudgedExchange(tuple[str, ...]):
+    """The input of a judge under test: what a judge is sent when it judges.
+
+    A contract file names the values (``input:``, ``response:`` and an
+    optional ``rubric:``). Here they are the judge's arguments in that
+    order, two or three of them, so the entry is invoked, fingerprinted and
+    reported like any argument list; the type records that the file named
+    them.
+    """
+
+    __slots__ = ()
+
+    @classmethod
+    def of(cls, input: str, response: str, rubric: str | None = None) -> "JudgedExchange":  # noqa: A002
+        return cls((input, response) if rubric is None else (input, response, rubric))
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +71,11 @@ class FormDeclaration:
     owning criterion (single ``parses:`` view, else the sole declared
     transform, else a load refusal). The parser resolves every subject
     before the declaration leaves it; instantiation never sees ``None``.
+
+    ``rubric`` belongs to a ``judge:`` form under an input's ``expected:``:
+    the guidance that input gives the judge, already resolved to its text
+    (an inline string, or the decoded ``{file: <path>}``). It goes to the
+    judge only, never to the service under test.
     """
 
     form: Form
@@ -63,6 +86,7 @@ class FormDeclaration:
     # non-negotiability, relaxable within the criterion's optional-slack
     # budget. Required is the default, not a spelling.
     optional: bool = False
+    rubric: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

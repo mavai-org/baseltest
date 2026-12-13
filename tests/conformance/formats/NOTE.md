@@ -10,7 +10,18 @@ corpus case and asserts the manifest's binding obligations: the outcome
 informational — the mapping from each category to this package's own message
 is maintained in the test.
 
-Pinned at `mavai-R` **v0.16.1** — zero-failures criteria: `zero-failures: true`
+Pinned at `mavai-R` **v0.17.1** — the judged cases stand without run
+controls: `services-judges.yaml`, which the judged contract cases are
+loaded with, no longer declares `pacing:` or `budget:`, and a judge's run
+controls are the case `services-judges-run-controls.yaml`. Every judged
+case is asserted with its message mapping except two **declared
+exemptions**, which wait on run controls: that new case and
+`judge-on-exhausted-fail`. Earlier pin: v0.17.0 — judged criteria: judged
+checks (`judge:`, `rubric:`), the `language-model-judge` type with its
+stock instructions and its `request-template:`, the judged exchange (the
+input of a judge under test) and declared `retry:`; a contract case that
+names a services file (the manifest's `services:`) is loaded with it.
+Earlier pin: v0.16.1 — zero-failures criteria: `zero-failures: true`
 on a contract criterion, its four valid cases and its four structural
 refusal categories (`zero-failures-with-threshold`/`-with-tolerate`/
 `-with-confidence`, `zero-failures-not-boolean`), all asserted. The pin also

@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from dataclasses import replace as _replace
 from typing import Any
 
@@ -21,7 +21,9 @@ from .._providers import (
     CAPABILITY_NAMES,
     ENV_MODEL,
     Provider,
+    RetryPolicy,
     build_invoker,
+    can_send_schema,
     declarable_capabilities,
     honours,
     resolve_provider,
@@ -41,6 +43,7 @@ _CONFIGURATION_KEYS = {
     "response-schema",
     "max-tokens",
     "deadline-ms",
+    "retry",
 }
 # Canonical parameter order: stems and factor blocks list swept covariates
 # in this order so artefacts from one grid stay field-for-field diffable.
@@ -56,7 +59,10 @@ _PARAMETER_ORDER = (
     "response-schema",
     "max-tokens",
     "deadline-ms",
+    "retry",
 )
+
+_RETRY_KEYS = ("attempts", "delay-ms")
 
 _THINKING_VALUES = ("adaptive", "none")
 
@@ -105,6 +111,12 @@ class LanguageModelParameters:
     response_schema: dict[str, Any] | None = None
     max_tokens: int = DEFAULT_MAX_TOKENS
     deadline_ms: int = DEFAULT_DEADLINE_MS
+    # The declared retry policy, or None: no key, no retry.
+    retry: RetryPolicy | None = None
+    # The name of the service this configuration belongs to, so that a
+    # rejected request can say whose it was. Not a covariate: two services
+    # with one configuration are one population.
+    service: str = field(default="", compare=False)
 
 
 def _validate_configuration(
@@ -115,6 +127,12 @@ def _validate_configuration(
         if key not in _CONFIGURATION_KEYS:
             raise _fail(f"service {name!r}: {where} has unknown key `{key}:`")
     system_prompt = configuration.get("system-prompt")
+    if isinstance(system_prompt, dict) and "stock" in system_prompt:
+        raise _fail(
+            f"service {name!r}: `system-prompt: {{stock: …}}` names a stock judge "
+            "instruction, which belongs to a service of `type: language-model-judge` — "
+            "a language-model service takes its prompt inline or as `{file: <path>}`"
+        )
     if not isinstance(system_prompt, str) or not system_prompt:
         raise _fail(
             f"service {name!r}: `system-prompt:` is required in the {where} — "
@@ -180,7 +198,44 @@ def _validate_configuration(
         response_schema=response_schema,
         max_tokens=max_tokens,
         deadline_ms=deadline_ms,
+        retry=_parse_retry(name, configuration),
+        service=name,
     )
+
+
+def _parse_retry(name: str, configuration: dict[str, Any]) -> RetryPolicy | None:
+    """The declared retry policy: ``attempts`` and an optional ``delay-ms``.
+
+    No key, no retry. ``attempts`` counts the requests in all, the first
+    included, so ``attempts: 1`` is a declared policy of one request.
+    """
+    raw = configuration.get("retry")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise _fail(
+            f"service {name!r}: `retry:` is a mapping of `attempts:` and an optional "
+            "`delay-ms:` — the one retry this reader performs is the one declared here"
+        )
+    for key in raw:
+        if key not in _RETRY_KEYS:
+            raise _fail(
+                f"service {name!r}: `retry:` has unknown key `{key}:` — its keys are "
+                f"{', '.join(_RETRY_KEYS)}"
+            )
+    attempts = raw.get("attempts")
+    if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:
+        raise _fail(
+            f"service {name!r}: `retry:` requires `attempts:`, a whole number of at "
+            "least 1 — the requests made in all, the first included"
+        )
+    delay = raw.get("delay-ms", 0)
+    if isinstance(delay, bool) or not isinstance(delay, int) or delay < 0:
+        raise _fail(
+            f"service {name!r}: `retry:` `delay-ms:` must be a whole number of "
+            "milliseconds, zero or more — the fixed wait between attempts"
+        )
+    return RetryPolicy(attempts=attempts, delay_ms=delay)
 
 
 def _validate_deadline(name: str, configuration: dict[str, Any]) -> int:
@@ -277,6 +332,13 @@ def resolved_provenance(parameters: LanguageModelParameters) -> dict[str, str]:
     # under no bound at all. Recorded even when defaulted — an unstated
     # default is exactly the hidden constant this key exists to abolish.
     entries["deadlineMs"] = str(parameters.deadline_ms)
+    # A service with a retry policy is a different service from the raw one:
+    # one trial of it is the whole call, every attempt included, so its pass
+    # rate is not the raw service's. The policy is therefore part of the
+    # identity, and a baseline measured without it, or under another, does
+    # not resolve a run under this one.
+    if parameters.retry is not None:
+        entries["retry"] = parameters.retry.spelled()
     return entries
 
 
@@ -293,6 +355,7 @@ def _resolved_values(parameters: LanguageModelParameters) -> dict[str, Any]:
         "response-schema": parameters.response_schema,
         "max-tokens": parameters.max_tokens,
         "deadline-ms": parameters.deadline_ms,
+        "retry": parameters.retry.declared() if parameters.retry is not None else None,
     }
 
 
@@ -300,12 +363,13 @@ def language_model_invoker(parameters: LanguageModelParameters) -> "Callable[[An
     """Build the invocation callable for a language-model service.
 
     Delegates to the named provider adapter (or the generic
-    OpenAI-compatible one): one plain request per invocation, never a
-    retry. A transport failure or error response is a defect (the service
-    was unreachable, not stochastic); an anticipated bad *answer* is simply
-    the response, judged by the criteria. An endpoint that reports token
-    usage answers with a :class:`~baseltest.contract.Reply`, which the
-    engine unwraps at the sample boundary.
+    OpenAI-compatible one): one plain request per invocation, and no retry
+    but the one the configuration declares. A failed delivery is a failed
+    sample with its cause; a rejected request is a defect and aborts; an
+    anticipated bad *answer* is simply the response, judged by the criteria.
+    An endpoint that reports token usage answers with a
+    :class:`~baseltest.contract.Reply`, which the engine unwraps at the
+    sample boundary.
     """
     return build_invoker(resolve_provider(parameters.provider), parameters)
 
@@ -320,9 +384,7 @@ def _language_model_explore_point(
     provider = resolve_provider(parameters.provider)
     capabilities = parameters.capabilities
     notes: list[str] = []
-    if parameters.response_schema is not None and not honours(
-        provider, capabilities, "response-schema"
-    ):
+    if parameters.response_schema is not None and not can_send_schema(provider):
         parameters = _replace(parameters, response_schema=None)
         notes.append(
             f"provider {parameters.provider!r} has no structured-output "

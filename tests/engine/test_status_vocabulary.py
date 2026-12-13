@@ -15,7 +15,7 @@ from baseltest.statistics import ConfigurationError, DecisionRule, ThresholdSour
 
 
 def test_outcome_wire_values() -> None:
-    assert {o.value for o in Outcome} == {"passed", "failed", "skipped"}
+    assert {o.value for o in Outcome} == {"passed", "failed", "skipped", "undecided"}
 
 
 def test_decision_rule_wire_values() -> None:

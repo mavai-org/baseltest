@@ -19,7 +19,8 @@ simply the first built-in entry on that seam.
 
 This package is a thin facade over the concern-split submodules: the value
 model and grid projection (`_model`), the built-in ``language-model`` type
-(`_language_model`), and the services-file parsing (`_parse`).
+(`_language_model`), the built-in ``language-model-judge`` type
+(`_language_model_judge`), and the services-file parsing (`_parse`).
 """
 
 from ._language_model import (
@@ -31,6 +32,15 @@ from ._language_model import (
 )
 from ._language_model import _language_model_type as _language_model_type
 from ._language_model import _validate_configuration as _validate_configuration
+from ._language_model_judge import (
+    JUDGE_TYPE_NAME,
+    JudgeParameters,
+    build_judge,
+    judge_fingerprint,
+    judge_provenance,
+    stock_name_mismatch,
+)
+from ._language_model_judge import _language_model_judge_type as _language_model_judge_type
 from ._model import ServiceDefinition, configuration_values, factor_values
 from ._parse import _resolved_point as _resolved_point
 from ._parse import discover_services, parse_services
@@ -38,12 +48,18 @@ from ._parse import discover_services, parse_services
 __all__ = [
     "DEFAULT_DEADLINE_MS",
     "DEFAULT_MAX_TOKENS",
+    "JUDGE_TYPE_NAME",
     "MAX_TOKENS_CEILING",
+    "JudgeParameters",
     "LanguageModelParameters",
     "ServiceDefinition",
+    "build_judge",
     "configuration_values",
     "discover_services",
     "factor_values",
+    "judge_fingerprint",
+    "judge_provenance",
     "parse_services",
     "resolved_provenance",
+    "stock_name_mismatch",
 ]

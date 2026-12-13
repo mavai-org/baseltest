@@ -17,6 +17,7 @@ from baseltest.reporting import render_refusal
 
 from . import _report
 from ._errors import ContractConfigurationError
+from ._judging import JudgeDefectError
 from ._parser import load_contract
 from ._providers import ProviderResponseError
 from ._runner import (
@@ -496,6 +497,16 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         print(f"  {rejection}", file=sys.stderr)
+        return 2
+    except JudgeDefectError as defect:
+        # A judge that cannot be used as configured: the run stops with no
+        # verdict, and the message names the judge, the status and what the
+        # provider said — a fault in the test's machinery, never a finding.
+        print(
+            f"contract {arguments.contract_file}: a judge cannot be used as configured",
+            file=sys.stderr,
+        )
+        print(f"  {defect}", file=sys.stderr)
         return 2
     except ConfigurationRefusedError as refused:
         print(render_refusal(arguments.contract_file.stem, refused), file=sys.stderr)

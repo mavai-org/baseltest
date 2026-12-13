@@ -68,6 +68,12 @@ class CriterionCharacterisation:
     Attributes:
         successes: Passing trials.
         trials: Total trials.
+        undecided: Trials on which a judge gave no verdict. They are in
+            ``trials`` and are neither passes nor failures: the failed
+            trials are ``trials - successes - undecided``. Nothing is
+            folded into the other two counts, so a later test can decide
+            against this baseline at both extremes.
+        undecided_causes: The undecided count by cause.
         failure_distribution: Failure reasons and their counts; empty when
             every trial passed.
         failure_axes: The companion's diagnostic axis per observed reason.
@@ -97,6 +103,8 @@ class CriterionCharacterisation:
     mode: CriterionMode = CriterionMode.INFERENTIAL
     procedure: CriterionProcedure | None = CriterionProcedure.REGRESSION
     wilson_lower_bound: float | None = None
+    undecided: int = 0
+    undecided_causes: Mapping[str, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -104,11 +112,12 @@ class CriterionCharacterisation:
         )
         object.__setattr__(self, "failure_axes", MappingProxyType(dict(self.failure_axes)))
         object.__setattr__(self, "delivery_causes", MappingProxyType(dict(self.delivery_causes)))
+        object.__setattr__(self, "undecided_causes", MappingProxyType(dict(self.undecided_causes)))
 
     @property
     def observed_rate(self) -> float:
-        """The observed pass rate. A recorded characterisation has at least
-        one trial."""
+        """The observed pass rate, undecided trials counted as not passed.
+        A recorded characterisation has at least one trial."""
         return self.successes / self.trials
 
 
@@ -191,7 +200,10 @@ class BaselineRecord:
         for criterion_result in result.criterion_results:
             judgement = None
             observational = criterion_result.criterion.zero_failures
-            if criterion_result.verdict is not None and not observational:
+            # A bar the undecided trials leave open is neither met nor
+            # failed: no judgement is stated for it.
+            settled = criterion_result.inconclusive_cause is None
+            if criterion_result.verdict is not None and not observational and settled:
                 criterion = criterion_result.criterion
                 assert criterion.threshold is not None
                 judgement = NormativeJudgement(
@@ -221,6 +233,8 @@ class BaselineRecord:
                     if tally.trials and not observational
                     else None
                 ),
+                undecided=tally.undecided,
+                undecided_causes=dict(tally.undecided_causes),
             )
         # Every criterion sees every sample, so any criterion's trial count
         # is the run's executed count (companion §1.4.5a). Sourced rather

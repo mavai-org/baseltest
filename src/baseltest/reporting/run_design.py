@@ -71,6 +71,27 @@ class RunDesign:
 
 
 @dataclass(frozen=True, slots=True)
+class ServiceDisclosure:
+    """What a verdict record states about the service under test itself.
+
+    Attributes:
+        retry_attempts: The requests the service's declared retry policy
+            allows per trial, the first included; ``None`` when the service
+            declares no retry.
+        retry_delay_ms: The declared wait between attempts.
+        fingerprint: For a service under test that is a judge, its
+            fingerprint over what determines a judgement's content — the
+            same value the contracts that use the judge record it under, so
+            the records can be seen to concern one instrument. ``None`` for
+            every other service.
+    """
+
+    retry_attempts: int | None = None
+    retry_delay_ms: int | None = None
+    fingerprint: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SizingDisclosure:
     """The computed sizing-transparency values one report row renders.
 

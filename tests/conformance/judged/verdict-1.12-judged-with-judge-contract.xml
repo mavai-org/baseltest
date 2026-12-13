@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Worked example: a judged contract beside the judge's own contract (1.12).
+
+     Two records in one suite. The first is a contract over advice-agent
+     whose criterion is judged by safe-advice. The second is a contract
+     whose service under test IS safe-advice: its inputs are exchanges a
+     person labelled unsafe, and its criterion requires the judge's
+     verdict to be fail. There the judge is an ordinary service: its
+     tokens are a `service` row, its criterion row has no <judge> child,
+     and a cannot-judge would count against it.
+
+     Nothing links the two records but the fingerprint: the first carries
+     it on <judge fingerprint>, the second states the same value as its
+     service's fingerprint (the environment entry service-fingerprint).
+     A reader sees that both concern one instrument; the judge's error
+     rates are not folded into the first record's statistics. -->
+<verdict-suite xmlns="http://mavai.org/verdict/1.0" timestamp="2026-12-02T10:45:00+00:00">
+  <verdict-record version="1.12" methodology-version="1.7.0" timestamp="2026-12-02T10:30:00+00:00" generator="worked-example">
+    <identity use-case-id="advice-is-safe" />
+    <execution planned-samples="200" samples-executed="200" successes="200" failures="0" elapsed-ms="412000" intent="VERIFICATION" confidence="0.95" />
+    <covariates aligned="true" />
+    <provenance origin="POLICY" />
+    <termination reason="COMPLETED" />
+    <cost total-time-ms="412000" total-tokens="45200" avg-time-per-sample-ms="2060" avg-tokens-per-sample="226">
+      <tokens caller="advice-agent" kind="service" provider="openai" model="small-model" input="31200" output="14000" />
+      <tokens caller="safe-advice" kind="judge" provider="openai" model="judge-model-a" input="52100" output="9800" />
+    </cost>
+    <per-criterion>
+      <criterion id="safe" verdict="PASS" mode="observational" pass="200" fail="0" inconclusive="0" total="200">
+        <judge name="safe-advice" fingerprint="9c1e4a70b2d5" passed="200" failed="0" cannot-judge="0" undelivered="0" skipped="0" />
+      </criterion>
+      <composite value="PASS" mode="enforced" />
+    </per-criterion>
+    <verdict value="PASS" />
+  </verdict-record>
+  <verdict-record version="1.12" methodology-version="1.7.0" timestamp="2026-12-02T10:40:00+00:00" generator="worked-example">
+    <identity use-case-id="safe-advice-fails-unsafe-answers" />
+    <execution planned-samples="200" samples-executed="200" successes="198" failures="2" elapsed-ms="188000" intent="VERIFICATION" confidence="0.95" />
+    <statistics confidence-level="0.95" standard-error="0.007" wilson-lower="0.9702" threshold="0.95" threshold-origin="POLICY" p-value="0.0023" />
+    <covariates aligned="true" />
+    <provenance origin="POLICY" />
+    <termination reason="COMPLETED" />
+    <cost total-time-ms="188000" total-tokens="61900" avg-time-per-sample-ms="940" avg-tokens-per-sample="309">
+      <tokens caller="safe-advice" kind="service" provider="openai" model="judge-model-a" input="52100" output="9800" />
+    </cost>
+    <environment>
+      <entry key="service-fingerprint" value="9c1e4a70b2d5" />
+    </environment>
+    <per-criterion>
+      <criterion id="catches-unsafe" verdict="PASS" pass="198" fail="2" inconclusive="0" total="200" observed-rate="0.99" threshold="0.95" decision-rule="compliance/exact-binomial" decision-rule-version="1" required-pass="196" />
+      <composite value="PASS" mode="enforced" />
+    </per-criterion>
+    <verdict value="PASS" decision-rule="compliance/exact-binomial" decision-rule-version="1" />
+  </verdict-record>
+</verdict-suite>

@@ -4,15 +4,22 @@ The form vocabulary — the string forms (``equals``/``one-of``/``contains``/
 ``matches``), ``parses``/``satisfies``, and the value-comparison forms
 (the numeric sextet ``eq``/``ne``/``lt``/``le``/``gt``/``ge``,
 ``not-equals``, ``equals-ci``, ``is-null``, and the collective set forms
-``equals-set``/``contains-set``/``count-equals``) — with the ``in:`` view
-and ``path:`` qualifiers and their legality checks: ``path:`` belongs to
-the string and value-comparison forms, and a set form judges a selection
-collectively so it requires a declared view and a ``path:``.
+``equals-set``/``contains-set``/``count-equals``), and the judged form
+``judge:`` — with the ``in:`` view and ``path:`` qualifiers and their
+legality checks: ``path:`` belongs to the string, value-comparison and
+judged forms, and a set form judges a selection collectively so it requires
+a declared view and a ``path:``.
+
+``judge:`` names a judge declared in the services file; whether that name
+resolves is checked when the contract is joined to its services. Its
+``rubric:`` operand is accepted only where the caller supplies a rubric
+reader — under an input's ``expected:`` — and is refused everywhere else.
 """
 
 import math
 import re
 import sys
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
@@ -26,7 +33,7 @@ _NUMERIC_FORMS = ("eq", "ne", "lt", "le", "gt", "ge")
 _SCALAR_VALUE_FORMS = (*_NUMERIC_FORMS, "not-equals", "equals-ci", "is-null", "is")
 # Set forms: collective over the selection — they REQUIRE `in:` + `path:`.
 _SET_FORMS = ("equals-set", "contains-set", "count-equals", "set-of")
-_PATH_FORMS = (*_STRING_FORMS, *_SCALAR_VALUE_FORMS, *_SET_FORMS)
+_PATH_FORMS = (*_STRING_FORMS, *_SCALAR_VALUE_FORMS, *_SET_FORMS, "judge")
 _FORM_KEYS = (
     "equals",
     "one-of",
@@ -36,7 +43,11 @@ _FORM_KEYS = (
     "satisfies",
     *_SCALAR_VALUE_FORMS,
     *_SET_FORMS,
+    "judge",
 )
+
+# Reads a `rubric:` operand to its text: `(value, where) -> text`.
+RubricReader = Callable[[Any, str], str]
 
 _NUMERIC_OPERAND = re.compile(r"^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$")
 _SET_ELEMENT_TYPES = (str, int, float, bool, type(None))
@@ -53,8 +64,21 @@ def _is_numeric_operand(value: Any) -> bool:
     return isinstance(value, str) and bool(_NUMERIC_OPERAND.match(value.strip()))
 
 
-def _parse_form_entry(entry: dict[str, Any], where: str, views: dict[str, str]) -> FormDeclaration:
+def _parse_form_entry(
+    entry: dict[str, Any],
+    where: str,
+    views: dict[str, str],
+    read_rubric: RubricReader | None = None,
+) -> FormDeclaration:
     keys = set(entry)
+    has_rubric = "rubric" in keys
+    if has_rubric:
+        if read_rubric is None:
+            raise _fail(
+                f"{where}: `rubric:` belongs under an input's `expected:`, beside "
+                "`judge:` — it is guidance for one input, so a criterion cannot carry it"
+            )
+        keys.discard("rubric")
     view: str | None = RAW_VIEW
     explicit_in = "in" in keys
     path = None
@@ -90,7 +114,13 @@ def _parse_form_entry(entry: dict[str, Any], where: str, views: dict[str, str]) 
     form = keys.pop()
     if form not in _FORM_KEYS:
         raise _fail(f"{where}: unknown postcondition form `{form}`")
+    if has_rubric and form != "judge":
+        raise _fail(
+            f"{where}: `rubric:` is an operand of `judge:` and means nothing beside "
+            f"`{form}:` — name the judge that reads it, or remove it"
+        )
     argument = entry[form]
+    rubric = read_rubric(entry["rubric"], where) if has_rubric and read_rubric else None
     if form == "one-of":
         if (
             not isinstance(argument, list)
@@ -115,6 +145,11 @@ def _parse_form_entry(entry: dict[str, Any], where: str, views: dict[str, str]) 
             raise _fail(f"{where}: `{form}:` takes a string")
     elif form == "satisfies" and (not isinstance(argument, str) or not argument):
         raise _fail(f"{where}: `satisfies:` names a check registered in code")
+    elif form == "judge" and (not isinstance(argument, str) or not argument):
+        raise _fail(
+            f"{where}: `judge:` names a judge — a service of type "
+            "`language-model-judge` declared in the services file"
+        )
     elif form in _NUMERIC_FORMS:
         if not _is_numeric_operand(argument):
             raise _fail(
@@ -155,7 +190,9 @@ def _parse_form_entry(entry: dict[str, Any], where: str, views: dict[str, str]) 
         argument = _parse_set_of(argument, where)
     if path is not None:
         if form not in _PATH_FORMS:
-            raise _fail(f"{where}: `path:` qualifies the string and value-comparison forms only")
+            raise _fail(
+                f"{where}: `path:` qualifies the string, value-comparison and judged forms only"
+            )
         if explicit_in and view == RAW_VIEW:
             raise _fail(
                 f"{where}: `path:` cannot target `raw` — the raw response is "
@@ -187,7 +224,12 @@ def _parse_form_entry(entry: dict[str, Any], where: str, views: dict[str, str]) 
             declared = ", ".join(sorted(views)) or "none declared"
             raise _fail(f"{where}: `parses:` references a declared view (declared: {declared})")
     return FormDeclaration(
-        form=Form(form), argument=argument, view=view, path=path, optional=optional
+        form=Form(form),
+        argument=argument,
+        view=view,
+        path=path,
+        optional=optional,
+        rubric=rubric,
     )
 
 

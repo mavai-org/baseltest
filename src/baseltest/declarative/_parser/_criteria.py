@@ -46,6 +46,7 @@ _CRITERION_KEYS = {
     "equals-ci",
     "is-null",
     "is",
+    "judge",
 }
 
 
@@ -58,6 +59,11 @@ def _parse_criterion(entry: Any, index: int, views: dict[str, str]) -> Criterion
                 f"{where}: `{key}:` does not belong on the criterion — declare views "
                 "in the `transforms:` block and qualify a check's subject with `in:` "
                 "and `path:` on the check itself"
+            )
+        if key == "rubric":
+            raise _fail(
+                f"{where}: `rubric:` does not belong on the criterion — it is guidance "
+                "for one input, written under that input's `expected:` beside `judge:`"
             )
         if key not in _CRITERION_KEYS:
             raise _fail(f"{where}: unknown key `{key}:`")
