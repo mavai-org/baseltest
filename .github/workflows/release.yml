@@ -80,7 +80,7 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     env:
-      MAVAI_VERSION: "0.25.0"
+      MAVAI_VERSION: "0.26.0"
     strategy:
       fail-fast: false
       matrix:

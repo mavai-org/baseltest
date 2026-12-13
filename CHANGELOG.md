@@ -35,7 +35,7 @@ carry breaking changes; each says so in its first line.
 
 **Conformance.** The verdict schema, the three artefact schemas, the judged-criterion cases and the 1.12 worked examples are vendored from mavai-R v0.17.1 (`tests/conformance/interchange/`, `tests/conformance/judged/`). Every judged-criterion case passes through the engine's own decision, trial evaluation and baseline resolution.
 
-**The bundled report renderer is mavai 0.25.0**, which shows a zero-failures criterion as decided by observation (verdict-1.11's `mode`), never as a threshold of 1. It renders verdict-1.12 records, but does not yet show the judge block, undecided counts or the cause of an INCONCLUSIVE: the console and the verdict record carry them.
+**The bundled report renderer is mavai 0.26.0**, which draws what a judged record states. A judged criterion's failures read as reported by the judge, and its undecided trials are counted apart. Each judge has its own entry: fingerprint, counts, undelivered judgements by cause, retries, the first failed requests and its reasoning on failed trials. A failed judge call, an INCONCLUSIVE caused by undecided trials, and a run stopped by `JUDGE_DEFECT` are stated above the test's tables, the last headed STOPPED. A judge measured as a contract's service shows its fingerprint. mavai 0.26.0 also shows token rows and a budget's owner, which baseltest does not write yet.
 
 ## [0.28.0] — 2026-11-16
 
