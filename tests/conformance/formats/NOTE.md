@@ -10,6 +10,8 @@ corpus case and asserts the manifest's binding obligations: the outcome
 informational — the mapping from each category to this package's own message
 is maintained in the test.
 
+The judge integration suite also uses the same release’s `mock/judged.yaml`, vendored here unchanged.
+
 Pinned at `mavai-R` **v0.17.1** — the judged cases stand without run
 controls: `services-judges.yaml`, which the judged contract cases are
 loaded with, no longer declares `pacing:` or `budget:`, and a judge's run

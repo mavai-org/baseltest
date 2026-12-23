@@ -67,7 +67,7 @@ class _StateVersions(argparse.Action):
 
 
 def _add_verb(
-    subparsers: argparse._SubParsersAction,  # noqa: SLF001
+    subparsers: "argparse._SubParsersAction[argparse.ArgumentParser]",  # noqa: SLF001
     verb: str,
     description: str,
 ) -> argparse.ArgumentParser:
