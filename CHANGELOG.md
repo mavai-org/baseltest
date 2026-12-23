@@ -9,6 +9,10 @@ carry breaking changes; each says so in its first line.
 
 ## [Unreleased]
 
+## [0.29.1] — 2026-12-23
+
+The judge integration suite now runs 22 cases against mavai-mock-lm 0.1.0 over local HTTP. It checks the requests sent to a judge, rubric isolation, retries, stop rules, and how the service accounts for tokens and latency. The suite runs without provider credentials.
+
 ## [0.29.0] — 2026-12-13
 
 **New: a language model as judge; breaking: verdict records move to verdict-1.12, and an HTTP 429 no longer aborts a run.** Whether advice is *safe*, or an answer *means the same* as a reference, is not something `contains:` or `matches:` can decide. `judge: <service-name>` puts the question to a second language model. It is a postcondition form, and goes wherever `contains:` goes: as a criterion's form, in a `postconditions:` list, or under an input's `expected:`, where it may carry a `rubric:` for that input. `examples/health-advice/` is a worked example, and the User Guide describes the form and the type in full.
