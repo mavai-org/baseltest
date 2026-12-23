@@ -58,3 +58,7 @@ possible.
 - Run the test suite locally (`pytest`) and the linters (`ruff check`,
   `ruff format --check`, `mypy src`) before opening the pull request.
 - Reference any related issue in the pull request description.
+
+## Judge integration tests
+
+Run `pytest tests/declarative/judging/released_server` to exercise judged contracts over HTTP on loopback. The first run downloads the pinned mavai-mock-lm release for the host and verifies its SHA-256. Later runs reuse the verified binary in pytest's cache. To test a local executable, set `MAVAI_MOCK_LM_BIN` to its path. These tests also run in the ordinary suite and need no provider credentials.
