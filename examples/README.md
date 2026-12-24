@@ -11,6 +11,10 @@ HTML reports are rendered from the persisted artefacts by the [mavai](https://gi
 
 Everything a run generates lands under `_baseltest/` — one entry to gitignore, one directory to delete for a clean slate. Every run opens with a **run-plan line** stating its n and where the value came from (derived from the declared bar, set via a flag, or the verb's default) — no sample ever runs on a number you can't see.
 
+## Museum visitor desk
+
+Exercise a jailbreak guardrail by itself and in front of an assistant, measure the three stock judges on labelled replies, and check a retrieval answer against its passages. The examples run on loopback with mavai-mock-lm. [Run the museum examples](museum/README.md).
+
 ## `simulated-service/` — runs offline, no setup at all
 
 Two files, two roles:

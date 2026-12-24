@@ -58,11 +58,11 @@ def server_binary(cache: Path) -> Path:
 
 
 @pytest.fixture(scope="session")
-def server_url(pytestconfig: pytest.Config) -> Iterator[str]:
+def server_url(pytestconfig: pytest.Config, request: pytest.FixtureRequest) -> Iterator[str]:
     binary = server_binary(pytestconfig.cache.mkdir(f"mavai-mock-lm-{VERSION}"))
     with (
         subprocess.Popen(
-            [str(binary), "--config", str(CONFIG)],
+            [str(binary), "--config", str(getattr(request, "param", CONFIG))],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
