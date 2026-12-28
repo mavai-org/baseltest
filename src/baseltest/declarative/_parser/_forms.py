@@ -13,7 +13,7 @@ a declared view and a ``path:``.
 ``judge:`` names a judge declared in the services file; whether that name
 resolves is checked when the contract is joined to its services. Its
 ``rubric:`` operand is accepted only where the caller supplies a rubric
-reader — under an input's ``expected:`` — and is refused everywhere else.
+reader — under an input's ``expected:`` or after resolving a criterion rubric reference.
 """
 
 import math
@@ -76,7 +76,8 @@ def _parse_form_entry(
         if read_rubric is None:
             raise _fail(
                 f"{where}: `rubric:` belongs under an input's `expected:`, beside "
-                "`judge:` — it is guidance for one input, so a criterion cannot carry it"
+                "`judge:` — it is guidance for one input; a criterion judge may use a "
+                "from-input reference"
             )
         keys.discard("rubric")
     view: str | None = RAW_VIEW

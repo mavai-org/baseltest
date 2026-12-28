@@ -209,3 +209,19 @@ class TestTextInputsOnly:
     def test_a_media_input_without_a_judge_still_loads(self, tmp_path: Path) -> None:
         declaration = load_contract(self.contract(tmp_path, "matches: '\\S'"))
         assert len(declaration.inputs) == 1
+
+
+def test_exchange_reports_first_legacy_occurrence(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    contract = tmp_path / "judge.yaml"
+    contract.write_text(
+        _HEAD + "criteria: [{name: judged, contains: pass}]\ninputs:\n"
+        "  - {input: First?, response: First.}\n"
+        "  - {input: Second?, response: Second., expected: {contains: pass}}\n"
+        "  - {input: Third?, response: Third., expected: {contains: pass}}\n"
+    )
+    load_contract(contract)
+    warning = capsys.readouterr().err
+    assert f"{contract}: inputs[1].expected is deprecated" in warning
+    assert warning.count("deprecated") == 1

@@ -87,6 +87,8 @@ class FormDeclaration:
     # budget. Required is the default, not a spelling.
     optional: bool = False
     rubric: str | None = None
+    # Checked literal form per occurrence, in declared input order.
+    variants: tuple["FormDeclaration", ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

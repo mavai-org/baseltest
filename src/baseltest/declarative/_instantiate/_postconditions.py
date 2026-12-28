@@ -288,9 +288,17 @@ def _build_criterion(
     where = f"criterion {declaration.name}"
     # Declared order is evaluation order: the criterion's own forms, then
     # the input's expectations.
-    postconditions = [
-        _build_form(form, transforms, where, registry, judges) for form in declaration.forms
-    ]
+    postconditions = []
+    for ordinal, form in enumerate(declaration.forms):
+        if not form.variants:
+            postconditions.append(_build_form(form, transforms, where, registry, judges))
+            continue
+        name = f"postconditions[{ordinal}].{form.form.value}"
+        checks = tuple(
+            replace(_build_form(variant, transforms, where, registry, judges), name=name)
+            for variant in form.variants
+        )
+        postconditions.append(replace(checks[0], variants=checks))
     postconditions.extend(expected)
     provenance = ThresholdProvenance(
         origin=declaration.threshold_origin or "unspecified",

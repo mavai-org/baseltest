@@ -449,7 +449,7 @@ class Criterion:
         of this trial at all: they neither run nor appear in its projection.
         """
         return tuple(
-            postcondition
+            postcondition.for_input(input_index)
             for postcondition in self.postconditions
             if postcondition.applies_to_input is None
             or postcondition.applies_to_input == input_index

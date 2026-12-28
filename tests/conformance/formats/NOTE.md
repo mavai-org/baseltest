@@ -12,7 +12,9 @@ is maintained in the test.
 
 The judge integration suite also uses the same release’s `mock/judged.yaml`, vendored here unchanged.
 
-Pinned at `mavai-R` **v0.17.1** — the judged cases stand without run
+Pinned at mavai-R commit `e9b490e7fc04938cd4ab86fcbe0b8558f932ef4e` for input-bound criterion operands. The museum mock, execution labels and corpus are copied from that revision.
+
+Previous pin: **v0.17.1** — the judged cases stand without run
 controls: `services-judges.yaml`, which the judged contract cases are
 loaded with, no longer declares `pacing:` or `budget:`, and a judge's run
 controls are the case `services-judges-run-controls.yaml`. Every judged

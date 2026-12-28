@@ -195,24 +195,39 @@ def _judged_exchange(entry: dict[Any, Any], where: str) -> JudgedExchange:
 
 def _parse_inputs(
     value: Any, views: dict[str, str], base_dir: Path | None, roots: "Roots"
-) -> tuple[tuple[Any, ...], tuple[tuple[int, Any, tuple[FormDeclaration, ...]], ...]]:
+) -> tuple[
+    tuple[Any, ...],
+    tuple[tuple[int, Any, tuple[FormDeclaration, ...]], ...],
+    tuple[dict[str, Any], ...],
+]:
     if not isinstance(value, list) or not value:
         raise _fail("`inputs:` must be a non-empty list")
     inputs: list[Any] = []
+    bindings: list[dict[str, Any]] = []
     pairs: list[tuple[int, Any, tuple[FormDeclaration, ...]]] = []
     for index, entry in enumerate(value, start=1):
         where = f"inputs entry {index}"
-        exchange = isinstance(entry, dict) and bool(_EXCHANGE_MARKERS & set(entry))
-        if exchange:
+        values: dict[str, Any] = {}
+        if isinstance(entry, dict) and _EXCHANGE_MARKERS.intersection(entry):
             input_value: Any = _judged_exchange(entry, where)
-            if "expected" not in entry:
-                inputs.append(input_value)
-                continue
-        elif not (isinstance(entry, dict) and set(entry) == {"input", "expected"}):
-            inputs.append(_normalised_input(entry, where, base_dir, roots))
-            continue
-        else:
+        elif isinstance(entry, dict) and "values" in entry:
+            if "input" not in entry or set(entry) - {"input", "expected", "values"}:
+                raise _fail(
+                    f"{where}: invalid binding shape: an input with values accepts only "
+                    "input, values and expected"
+                )
+            values = _require_mapping(entry["values"], f"{where}: values")
+            if "" in values:
+                raise _fail(f"{where}: a binding name must be non-empty")
             input_value = _normalised_input(entry["input"], where, base_dir, roots)
+        elif isinstance(entry, dict) and set(entry) == {"input", "expected"}:
+            input_value = _normalised_input(entry["input"], where, base_dir, roots)
+        else:
+            input_value = _normalised_input(entry, where, base_dir, roots)
+        bindings.append(values)
+        inputs.append(input_value)
+        if not isinstance(entry, dict) or "expected" not in entry:
+            continue
         where = f"expected for input {input_value!r}"
         expected = entry["expected"]
         if isinstance(expected, dict):
@@ -233,6 +248,5 @@ def _parse_inputs(
         # The input's position in the full input list — the structural
         # identity per-input checks carry (entries without `expected:`
         # occupy positions too, so the pair index alone would drift).
-        pairs.append((len(inputs), input_value, forms))
-        inputs.append(input_value)
-    return tuple(inputs), tuple(pairs)
+        pairs.append((index - 1, input_value, forms))
+    return tuple(inputs), tuple(pairs), tuple(bindings)

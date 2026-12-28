@@ -6,10 +6,11 @@ Key allowlist (with the misplaced-``transform``/``in`` refusals), the
 """
 
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from typing import Any
 
-from ._forms import _FORM_KEYS, _parse_form_entry
+from ._forms import _FORM_KEYS
 from ._model import CriterionDeclaration, FormDeclaration
 from ._shape import _SEAM_POINTER, _fail, _require_mapping
 
@@ -47,23 +48,37 @@ _CRITERION_KEYS = {
     "is-null",
     "is",
     "judge",
+    "rubric",
 }
 
 
-def _parse_criterion(entry: Any, index: int, views: dict[str, str]) -> CriterionDeclaration:
+def _parse_criterion(
+    entry: Any, index: int, parse_form: Callable[[dict[str, Any], str], FormDeclaration]
+) -> CriterionDeclaration:
     where = f"criteria entry {index + 1}"
     data = _require_mapping(entry, where)
+    if "name" in data:
+        where += f" ({data['name']!r})"
     for key in data:
+        if (
+            key not in (*_FORM_KEYS, "rubric")
+            and isinstance(data[key], dict)
+            and "from-input" in data[key]
+        ):
+            raise _fail(f"{where}: invalid binding shape: {key} is not a bindable operand")
+        if key == "rubric":
+            if not isinstance(data[key], dict) or "from-input" not in data[key]:
+                raise _fail(
+                    f"{where}: literal `rubric:` does not belong on the criterion — it is "
+                    "guidance for one input; use `rubric: {from-input: name}` with a judge"
+                )
+            if "judge" not in data:
+                raise _fail(f"{where}: invalid binding shape: a bound rubric requires a judge")
         if key in ("transform", "in", "path"):
             raise _fail(
                 f"{where}: `{key}:` does not belong on the criterion — declare views "
                 "in the `transforms:` block and qualify a check's subject with `in:` "
                 "and `path:` on the check itself"
-            )
-        if key == "rubric":
-            raise _fail(
-                f"{where}: `rubric:` does not belong on the criterion — it is guidance "
-                "for one input, written under that input's `expected:` beside `judge:`"
             )
         if key not in _CRITERION_KEYS:
             raise _fail(f"{where}: unknown key `{key}:`")
@@ -118,13 +133,16 @@ def _parse_criterion(entry: Any, index: int, views: dict[str, str]) -> Criterion
     forms: list[FormDeclaration] = []
     for form in _FORM_KEYS:
         if form in data:
-            forms.append(_parse_form_entry({form: data[form]}, where, views))
+            inline = {form: data[form]}
+            if form == "judge" and "rubric" in data:
+                inline["rubric"] = data["rubric"]
+            forms.append(parse_form(inline, where))
     if "postconditions" in data:
         entries = data["postconditions"]
         if not isinstance(entries, list) or not entries:
             raise _fail(f"{where}: `postconditions:` must be a non-empty list")
         for form_entry in entries:
-            forms.append(_parse_form_entry(_require_mapping(form_entry, where), where, views))
+            forms.append(parse_form(_require_mapping(form_entry, where), where))
 
     name = data.get("name")
     if name is None:

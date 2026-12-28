@@ -61,7 +61,7 @@ Three keys are **reserved** for future format versions and refused with a pointe
 
 ### Inputs
 
-`inputs:` is a non-empty list. Each entry is a scalar, a flat list of scalars, an `{input, expected}` entry, or a file-sourced part ([below](#file-sourced-and-multimodal-inputs)):
+`inputs:` is a non-empty list. Each entry is a scalar, a flat list of scalars, an input carrying `values` or legacy `expected`, or a file-sourced part ([below](#file-sourced-and-multimodal-inputs)):
 
 ```yaml
 inputs:
@@ -78,6 +78,26 @@ inputs:
 Input values are JSON-expressible scalars (string, number, boolean); a list must be flat and non-empty — interpreting a value (a path, an identifier) is the service's business, not the format's. The run cycles through the inputs round-robin, one input per sample.
 
 **Do not sort your inputs** by difficulty or by any other characteristic. Inputs are cycled in list order, so a run that covers only part of a sorted list measures a different mix from its baseline.
+
+A criterion can compare a different value on each input while measuring one property across the corpus. Declare the check on the criterion and give each input its operand under an author-chosen name.
+
+```yaml
+criteria:
+  - name: answered
+    judge: answered
+  - name: equivalent
+    judge: equivalent
+    rubric: {from-input: reference}
+inputs:
+  - input: When does the gallery open?
+    values: {reference: "Opening time is 10 am."}
+  - input: When is entry free?
+    values: {reference: "Entry is free on Tuesdays."}
+```
+
+Only the equivalence judge receives the reference. A deterministic check can bind an operand the same way, for example `equals-set: {from-input: passage-ids}` on a selection. Each referenced name must exist on every input and resolve to a valid literal for that operator. A bound rubric also accepts the usual UTF-8 file reference. Repeated input text can carry different values on different entries. The service receives its original arguments.
+
+The reader reports one deprecation warning per loaded file containing input-level `expected`. Shared comparisons can migrate to criterion-owned checks. Keep sparse legacy checks when moving them to a criterion would change their applicability.
 
 `expected:` takes a single form mapping or a non-empty list of them, using exactly the postcondition-form vocabulary below (except `parses:`, which is criterion-level). Per-input expectations require the contract to declare **exactly one** criteria entry — with several, their owner would be ambiguous. A failing per-input expectation reports its reason prefixed with the input it judged.
 
@@ -283,7 +303,7 @@ inputs:
         rubric: "At most 4 g in 24 hours, in doses of 500 mg to 1 g."
 ```
 
-The judge is sent the input that drove the sample, the subject of the check and — under an input's `expected:` only — that input's `rubric:`, a reference the judge compares against, inline or `{ file: <path> }`. With `path:` the subject is the selection as one value, so a judged form costs **one request per trial** whatever the path selects. A contract with a judged form takes text inputs only: a media input part is refused at load.
+The judge is sent the input that drove the sample, the subject of the check and, when supplied by a criterion's `from-input` reference or legacy `expected:`, that input's `rubric:`, a reference the judge compares against, inline or `{ file: <path> }`. With `path:` the subject is the selection as one value, so a judged form costs **one request per trial** whatever the path selects. A contract with a judged form takes text inputs only: a media input part is refused at load.
 
 **Declaration order is evaluation order, and it decides what you pay.** Checks are evaluated top to bottom as written, a criterion's own and then the input's; baseltest reorders nothing, because it cannot know which of your checks are cheap. Every check is evaluated on every trial, with one exception: **a judge is not asked once the trial has definitely failed** for its criterion — a required check has failed, or the failed optional checks exceed the `optional-slack` — and is then counted `skipped`. So put the cheap checks first. A judge listed before them is asked on every trial. Order changes what is spent and the `skipped` counts, **never a verdict**: a failure in one criterion never skips a judge in another, and criteria are independent of their order.
 
