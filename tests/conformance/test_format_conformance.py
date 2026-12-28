@@ -156,6 +156,9 @@ _DECLARED_EXEMPTIONS |= {
 # check is what makes a wrong-reason refusal fail rather than pass.
 _CATEGORY_MESSAGES = {
     # mavai-contract/1
+    "binding-shape": "invalid binding shape",
+    "binding-invalid": "from-input ",
+    "binding-missing": "missing binding",
     "format-identifier": "`format:` must be",
     "missing-required-key": "missing required key",
     "unknown-key": "unknown key",

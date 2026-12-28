@@ -172,6 +172,13 @@ class Postcondition:
     takes_input: bool = False
     judge: JudgeReference | None = None
 
+    # Concrete checks for a criterion operand supplied by each input occurrence.
+    variants: tuple["Postcondition", ...] = ()
+
+    def for_input(self, input_index: int) -> "Postcondition":
+        """Resolve this check's operand for the selected input occurrence."""
+        return self.variants[input_index] if self.variants else self
+
     def evaluate(self, subject: Any, driving_input: Any = None) -> PostconditionResult:
         """Apply the check to the resolved subject.
 

@@ -6,6 +6,7 @@ criterion, every criterion carries a form); ``load_contract`` reads the
 file from disk. Everything here happens at load time, before any invocation.
 """
 
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from baseltest.engine import Intent
 from baseltest.statistics import DEFAULT_CONFIDENCE_LEVEL
 
 from .._roots import Roots
+from ._bindings import bind_criterion_form
 from ._criteria import _parse_criterion
 from ._inputs import _parse_inputs
 from ._latency import _parse_latency
@@ -51,7 +53,9 @@ def _resolve_form(form: FormDeclaration, anchor: str | None, where: str) -> Form
             "view is resolvable — add `in:` naming a declared view, or declare "
             "`parses:` on the criterion"
         )
-    return replace(form, view=anchor)
+    return replace(
+        form, view=anchor, variants=tuple(replace(v, view=anchor) for v in form.variants)
+    )
 
 
 def _carries_media(value: Any) -> bool:
@@ -105,15 +109,19 @@ def parse_contract(text: str, source_path: Path | None = None) -> ContractDeclar
     # file-referencing positions consume it), refuse dead declarations
     # after (usage coherence is a whole-file property).
     roots = Roots.parse(data.get("roots"), base_dir, "the contract file")
-    inputs, expected_pairs = _parse_inputs(data["inputs"], views, base_dir, roots)
-    roots.refuse_dead()
+    inputs, expected_pairs, bindings = _parse_inputs(data["inputs"], views, base_dir, roots)
 
     criteria_value = data["criteria"]
     if not isinstance(criteria_value, list) or not criteria_value:
         raise _fail("`criteria:` must be a non-empty list of criterion entries")
+
+    def parse_form(entry: dict[str, Any], where: str) -> FormDeclaration:
+        return bind_criterion_form(entry, where, views, bindings, base_dir, roots)
+
     criteria = tuple(
-        _parse_criterion(entry, index, views) for index, entry in enumerate(criteria_value)
+        _parse_criterion(entry, index, parse_form) for index, entry in enumerate(criteria_value)
     )
+    roots.refuse_dead()
     names = [criterion.name for criterion in criteria]
     if len(names) != len(set(names)):
         raise _fail("criterion names must be unique within the contract")
@@ -169,7 +177,7 @@ def parse_contract(text: str, source_path: Path | None = None) -> ContractDeclar
     if not isinstance(confidence, int | float) or not 0 < float(confidence) < 1:
         raise _fail("`confidence:` must be a number in (0, 1)")
 
-    return ContractDeclaration(
+    declaration = ContractDeclaration(
         contract=_require_string(data, "contract"),
         service=_require_string(data, "service"),
         transforms=views,
@@ -183,6 +191,14 @@ def parse_contract(text: str, source_path: Path | None = None) -> ContractDeclar
         source_path=source_path,
         confidence_declared="confidence" in data,
     )
+    if expected_pairs:
+        location = source_path or "<contract>"
+        print(
+            f"{location}: inputs[{expected_pairs[0][0]}].expected is deprecated. "
+            "For shared checks use criterion operands with values and from-input.",
+            file=sys.stderr,
+        )
+    return declaration
 
 
 def load_contract(path: Path) -> ContractDeclaration:

@@ -256,6 +256,8 @@ def _standing(
     obtained-value exemplars — failing exemplars first, then descending
     count, then lexical, so a reordered or parallel fold emits
     byte-identical artefacts."""
+    if descriptor is not None:
+        descriptor = descriptor.for_input(input_index)
     ordered = sorted(value_tally.items(), key=lambda item: (item[0][1], -item[1], item[0][0]))
     exemplars = tuple(
         ObservedValue(excerpt=excerpt, count=count, held=held)
