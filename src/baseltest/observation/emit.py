@@ -80,6 +80,13 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
         )
         if statistics.undecided:
             lines.append(f"{indent}      undecided: {statistics.undecided}")
+        if statistics.failure_distribution:
+            lines.append(f"{indent}      failureDistribution:")
+            for entry in statistics.failure_distribution:
+                lines.append(f"{indent}        - condition: {quote(entry.condition)}")
+                if entry.input_index is not None:
+                    lines.append(f"{indent}          inputIndex: {entry.input_index}")
+                lines.append(f"{indent}          count: {entry.count}")
         if statistics.standings:
             # The binding standings block (amendment 2026-07-28): counts
             # and the observed fraction only, the optional flag stated on

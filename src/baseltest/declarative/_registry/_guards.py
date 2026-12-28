@@ -7,13 +7,17 @@ provenance keys (`_validated_covariates`, `RESERVED_COVARIATE_KEYS`).
 
 from typing import Any
 
+from baseltest.engine.run.identity import ASSESSMENT_COVARIATE
+
 from .._errors import ContractConfigurationError
 
 # Provenance keys the framework itself writes into every baseline artefact:
 # the binding name, the run-identity keys, and the service-type marker. A
 # covariate or configuration key under one of these names would collide
 # with the framework's own entry, so registration and parsing refuse it.
-RESERVED_COVARIATE_KEYS = frozenset({"binding", "runMode", "serviceType", "taskFile", "taskFormat"})
+RESERVED_COVARIATE_KEYS = frozenset(
+    {"binding", ASSESSMENT_COVARIATE, "runMode", "serviceType", "taskFile", "taskFormat"}
+)
 
 
 def _register(

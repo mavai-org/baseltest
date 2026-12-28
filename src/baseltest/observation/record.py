@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
-from baseltest.contract import FailureKind, PostconditionStanding
+from baseltest.contract import CriterionTally, FailureKind, PostconditionStanding
 from baseltest.engine import LatencyBlock, RunResult, SampleRecord, latency_block
 from baseltest.engine.naming import bounded_excerpt, bounded_key, per_input_index
 
@@ -53,6 +53,27 @@ class FailureEntry:
     kind: FailureKind | None = None
 
 
+def _criterion_failures(tally: CriterionTally) -> tuple[FailureEntry, ...]:
+    if not tally.occurrence_failures:
+        return ()
+    remaining = tally.failure_reasons.copy()
+    entries = []
+    for (check, index), count in sorted(tally.occurrence_failures.items()):
+        remaining[check] -= count
+        entries.append(FailureEntry(check, count, index, kind=FailureKind.EVALUATED))
+    for reason, count in sorted(remaining.items()):
+        if count:
+            cause = tally.delivery_causes.get(reason)
+            entries.append(
+                FailureEntry(
+                    str(cause) if cause is not None else bounded_key(reason),
+                    count,
+                    kind=FailureKind.DELIVERY if cause is not None else FailureKind.EVALUATED,
+                )
+            )
+    return tuple(entries)
+
+
 @dataclass(frozen=True, slots=True)
 class CriterionStatistics:
     """One criterion's descriptive counts over a configuration's samples.
@@ -67,6 +88,7 @@ class CriterionStatistics:
     passes: int
     fails: int
     standings: tuple[PostconditionStanding, ...] = ()
+    failure_distribution: tuple[FailureEntry, ...] = ()
     optional_slack: str | None = None
     undecided: int = 0
 
@@ -160,6 +182,7 @@ class RunObservation:
                 passes=tally.successes,
                 fails=tally.trials - tally.successes - tally.undecided,
                 undecided=tally.undecided,
+                failure_distribution=_criterion_failures(tally),
                 standings=criterion_result.standings,
                 optional_slack=slack.declared if slack is not None else None,
             )
@@ -180,7 +203,15 @@ class RunObservation:
             total_time_ms=round(elapsed * 1000),
             total_tokens=result.total_tokens,
             latency=latency_block(result.samples),
-            samples=result.samples,
+            # Bound assessments carry selected excerpts on their standings. The
+            # optional raw-response projection would disclose the entire payload.
+            samples=()
+            if any(
+                pc.bound_operand
+                for r in result.criterion_results
+                for pc in r.criterion.postconditions
+            )
+            else result.samples,
             inputs=tuple(bounded_excerpt(str(value)) for value in result.plan.inputs),
         )
 
@@ -197,6 +228,7 @@ def _failure_entries(result: RunResult) -> tuple[FailureEntry, ...]:
     """
     if result.samples:
         counts: Counter[tuple[str, int | None, FailureKind | None]] = Counter()
+        bound_failures = {r.name: r.tally.occurrence_failures for r in result.criterion_results}
         for sample in result.samples:
             # A sample a judge left undecided did not pass and is not a
             # failure: there is nothing to attribute.
@@ -220,6 +252,11 @@ def _failure_entries(result: RunResult) -> tuple[FailureEntry, ...]:
                 else FailureKind.DELIVERY
             )
             input_index = per_input_index(condition)
+            if any(
+                (reason, sample.input_index) in bound_failures[name] and reason == condition
+                for name, reason in sample.failure_reasons
+            ):
+                input_index = sample.input_index
             counts[(bounded_key(condition), input_index, kind)] += 1
         inputs = result.plan.inputs
         entries = [

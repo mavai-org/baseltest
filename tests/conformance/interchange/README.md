@@ -146,3 +146,7 @@ should fail here, loudly, in this repository, and not in a consumer.
 Authority is the orchestrator's requirements catalog
 (`inventory/catalog/interchange/`); mavai-R is the publication channel, not
 the specification. When the two disagree, the catalog is right.
+
+The four bound-passage examples in `bindings/` are byte-for-byte copies from mavai-R commit `e9b490e`. The declarative conformance suite compares their counts, check identity and bounded operands and selections to records produced by the normal four run modes.
+
+To exercise the Python resolver with another producer’s bound-passage measurement, set `MAVAI_BOUND_BASELINES` to the baseline paths separated by the platform path separator. Run `python -m pytest tests/conformance/test_bound_assessment.py -k external_bound_baseline`. The test relocates each file, loads the original contract and then changes one used operand to exercise rejection.

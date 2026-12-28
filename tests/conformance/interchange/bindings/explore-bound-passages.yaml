@@ -1,0 +1,82 @@
+schemaVersion: mavai-explore-1
+serviceContractId: retrieved-passages
+configuration: default
+generatedAt: '2026-07-14T12:00:00Z'
+execution:
+  samplesPlanned: 2
+  samplesExecuted: 2
+  terminationReason: COMPLETED
+statistics:
+  observed: 0.5
+  successes: 1
+  failures: 1
+  failureDistribution:
+  - condition: postconditions[1].equals-set
+    count: 1
+    inputIndex: 1
+  criteria:
+    expected-passages:
+      observedPassRate: 0.5
+      pass: 1
+      fail: 1
+      failureDistribution:
+      - condition: postconditions[1].equals-set
+        count: 1
+        inputIndex: 1
+      standings:
+        rows:
+        - inputIndex: 0
+          check: postconditions[0].parses
+          optional: false
+          passed: 1
+          failed: 0
+          skipped: 0
+          observedFraction: 1.0
+          form: parses
+          provenance: criterion
+        - inputIndex: 0
+          check: postconditions[1].equals-set
+          optional: false
+          passed: 1
+          failed: 0
+          skipped: 0
+          observedFraction: 1.0
+          form: equals-set
+          provenance: criterion
+          path: $[*]
+          expected: '["hours"]'
+          observed:
+          - excerpt: '["hours"]'
+            count: 1
+            held: true
+        - inputIndex: 1
+          check: postconditions[0].parses
+          optional: false
+          passed: 1
+          failed: 0
+          skipped: 0
+          observedFraction: 1.0
+          form: parses
+          provenance: criterion
+        - inputIndex: 1
+          check: postconditions[1].equals-set
+          optional: false
+          passed: 0
+          failed: 1
+          skipped: 0
+          observedFraction: 0.0
+          form: equals-set
+          provenance: criterion
+          path: $[*]
+          expected: '["tickets", "hours"]'
+          observed:
+          - excerpt: '["hours"]'
+            count: 1
+            held: false
+inputs:
+- inputIndex: 0
+  inputExcerpt: When does the gallery open?
+- inputIndex: 1
+  inputExcerpt: What are the gallery hours and when is entry free?
+factors:
+  temperature: 0.5

@@ -208,13 +208,14 @@ def path_qualified(
                 texts.append(text)
         else:
             texts = _xpath_values(value, expression)
+            selected = texts
         if not texts:
             return PostconditionResult(
                 passed=False,
                 reason=f"path {expression} selected nothing",
                 no_value_at_path=True,
             )
-        obtained = texts[0] if len(texts) == 1 else texts
+        obtained = selected[0] if len(selected) == 1 else selected
         for text in texts:
             result = inner.check(text)
             if not result.passed:
@@ -222,8 +223,9 @@ def path_qualified(
                     passed=False,
                     reason=f"path {expression}: {result.reason}",
                     obtained=obtained,
+                    selected_null=obtained is None,
                 )
-        return PostconditionResult(passed=True, obtained=obtained)
+        return PostconditionResult(passed=True, obtained=obtained, selected_null=obtained is None)
 
     return Postcondition(
         name=f"{inner.name} at {expression}",
@@ -313,8 +315,9 @@ def path_each_value(
                     passed=False,
                     reason=f"path {expression}: {result.reason}",
                     obtained=obtained,
+                    selected_null=obtained is None,
                 )
-        return PostconditionResult(passed=True, obtained=obtained)
+        return PostconditionResult(passed=True, obtained=obtained, selected_null=obtained is None)
 
     return Postcondition(
         name=f"{inner.name} at {expression}",

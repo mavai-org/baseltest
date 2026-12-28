@@ -202,7 +202,9 @@ def _run_one_sample(
     stopped_by: InstrumentDefectError | None = None
     for criterion in contract.criteria:
         try:
-            evaluation = evaluate_trial(criterion, views, context)
+            evaluation = evaluate_trial(
+                criterion, views, context, bound_assessment=contract.uses_bound_operands
+            )
         except TrialDefectError as defect:
             # A defect (not a TransformError) escaped this trial's transform or
             # postcondition. It is not a countable outcome and not a sample:

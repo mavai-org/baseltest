@@ -7,8 +7,10 @@ from typing import Any
 
 from baseltest.contract import FileInput, MessageParts
 
+ASSESSMENT_COVARIATE = "mavai:assessment/1"
 
-def _canonical_entry(entry: Any) -> Any:
+
+def canonical_input(entry: Any) -> Any:
     """A JSON-serialisable canonical form for one input entry.
 
     A file-sourced input contributes its **content** — via its content
@@ -21,7 +23,7 @@ def _canonical_entry(entry: Any) -> Any:
     if isinstance(entry, FileInput):
         return {"file": entry.identity()}
     if isinstance(entry, MessageParts):
-        return {"parts": [_canonical_entry(part) for part in entry.parts]}
+        return {"parts": [canonical_input(part) for part in entry.parts]}
     if isinstance(entry, tuple):
         return list(entry)
     return entry
@@ -37,7 +39,7 @@ def inputs_fingerprint(inputs: Sequence[Any]) -> str:
     if all(isinstance(entry, str) for entry in inputs):
         canonical = json.dumps(sorted(inputs), ensure_ascii=False)
     else:
-        encoded = sorted(json.dumps(_canonical_entry(e), ensure_ascii=False) for e in inputs)
+        encoded = sorted(json.dumps(canonical_input(e), ensure_ascii=False) for e in inputs)
         # An object wrapper, so a structured corpus can never collide with
         # the historical all-string array form.
         canonical = json.dumps({"typed-inputs": encoded}, ensure_ascii=False)

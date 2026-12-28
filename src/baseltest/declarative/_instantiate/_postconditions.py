@@ -10,6 +10,7 @@ declaration is per input, and assembled into the :class:`Criterion` the
 engine judges.
 """
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
@@ -289,16 +290,27 @@ def _build_criterion(
     # Declared order is evaluation order: the criterion's own forms, then
     # the input's expectations.
     postconditions = []
+    binds_inputs = any(form.variants for form in declaration.forms)
     for ordinal, form in enumerate(declaration.forms):
-        if not form.variants:
-            postconditions.append(_build_form(form, transforms, where, registry, judges))
-            continue
         name = f"postconditions[{ordinal}].{form.form.value}"
-        checks = tuple(
-            replace(_build_form(variant, transforms, where, registry, judges), name=name)
-            for variant in form.variants
-        )
-        postconditions.append(replace(checks[0], variants=checks))
+        if not form.variants:
+            literal = _build_form(form, transforms, where, registry, judges)
+            if binds_inputs:
+                literal = replace(literal, name=name)
+                if form.form is Form.PARSES:
+                    literal = replace(literal, expected=None)
+            postconditions.append(literal)
+            continue
+        variants = []
+        for variant in form.variants:
+            concrete = _build_form(variant, transforms, where, registry, judges)
+            if variant.form is not Form.JUDGE:
+                concrete = replace(
+                    concrete,
+                    expected=bounded_excerpt(json.dumps(variant.argument, ensure_ascii=False)),
+                )
+            variants.append(replace(concrete, name=name, bound_operand=True))
+        postconditions.append(replace(variants[0], variants=tuple(variants)))
     postconditions.extend(expected)
     provenance = ThresholdProvenance(
         origin=declaration.threshold_origin or "unspecified",

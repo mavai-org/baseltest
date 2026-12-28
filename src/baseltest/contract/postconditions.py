@@ -110,6 +110,7 @@ class PostconditionResult:
     undecided: str | None = None
     judge_report: JudgeReport | None = None
     defect: InstrumentDefectError | None = None
+    selected_null: bool = False
 
     @staticmethod
     def ok() -> "PostconditionResult":
@@ -174,6 +175,7 @@ class Postcondition:
 
     # Concrete checks for a criterion operand supplied by each input occurrence.
     variants: tuple["Postcondition", ...] = ()
+    bound_operand: bool = False
 
     def for_input(self, input_index: int) -> "Postcondition":
         """Resolve this check's operand for the selected input occurrence."""

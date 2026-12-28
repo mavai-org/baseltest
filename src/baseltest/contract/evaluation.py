@@ -10,6 +10,7 @@ other than :class:`~baseltest.contract.model.TransformError` propagate —
 defects abort the run rather than being laundered into failed samples.
 """
 
+import json
 from collections import Counter
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -143,6 +144,32 @@ def _subject_excerpt(value: Any) -> str:
     return f"{text[: _SUBJECT_EXCERPT_LIMIT - 1]}\u2026"
 
 
+def _observed_excerpt(
+    check: Postcondition, result: PostconditionResult, subject: Any, bound_assessment: bool
+) -> str | None:
+    if bound_assessment and (
+        check.judge is not None or (not check.bound_operand and check.path is None)
+    ):
+        return None
+    if bound_assessment:
+        if check.path is None:
+            value = subject
+        elif result.obtained is not None or result.selected_null:
+            value = result.obtained
+        elif result.no_value_at_path:
+            value = []
+        else:
+            # A defective selection is not an observation of the entire response.
+            return None
+        try:
+            return _subject_excerpt(json.dumps(value, ensure_ascii=False, allow_nan=False))
+        except (TypeError, ValueError):
+            return None
+    if result.no_value_at_path:
+        return _NO_VALUE_AT_PATH
+    return _subject_excerpt(result.obtained if result.obtained is not None else subject)
+
+
 @dataclass(frozen=True, slots=True)
 class ObservedValue:
     """One obtained-value exemplar of a standings row.
@@ -269,7 +296,11 @@ class EvaluationContext:
 
 # mavai-ref: JVI-2GV36P= — do not remove (resolves in mavai-orchestrator)
 def evaluate_trial(
-    criterion: Criterion, views: TrialViews, context: EvaluationContext
+    criterion: Criterion,
+    views: TrialViews,
+    context: EvaluationContext,
+    *,
+    bound_assessment: bool = False,
 ) -> TrialEvaluation:
     """Evaluate one response (via its view cache) against one criterion.
 
@@ -369,14 +400,9 @@ def evaluate_trial(
         # every row show the same alphabetically-first field of the reply,
         # answering neither "what was returned at this path" nor "what was
         # the whole reply".
-        subjects.append(
-            (
-                postcondition.name,
-                _NO_VALUE_AT_PATH
-                if result.no_value_at_path
-                else _subject_excerpt(result.obtained if result.obtained is not None else subject),
-            )
-        )
+        excerpt = _observed_excerpt(postcondition, result, subject, bound_assessment)
+        if excerpt is not None:
+            subjects.append((postcondition.name, excerpt))
         if postcondition.judge is not None:
             judge_calls.append(_judge_call(postcondition, result))
         if result.defect is not None:
@@ -409,6 +435,8 @@ def evaluate_trial(
             # the softened verdict.
             outcomes.append((postcondition.name, Outcome.FAILED))
             reason = result.reason or f"postcondition {postcondition.name!r} not satisfied"
+            if postcondition.bound_operand:
+                reason = postcondition.name
             if postcondition.required:
                 if first_required_reason is None:
                     first_required_reason = reason
@@ -495,6 +523,7 @@ class CriterionTally:
     failure_reasons: Counter[str] = field(default_factory=Counter)
     failure_axes: dict[str, FailureAxis] = field(default_factory=dict)
     delivery_causes: dict[str, DeliveryCause] = field(default_factory=dict)
+    occurrence_failures: Counter[tuple[str, int]] = field(default_factory=Counter)
 
     def record(self, evaluation: TrialEvaluation) -> None:
         """Fold one trial's evaluation into the tally."""

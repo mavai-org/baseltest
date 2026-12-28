@@ -622,6 +622,7 @@ class ServiceContract(Generic[RequestT]):
     criteria: tuple[Criterion, ...]
     views: Mapping[str, Callable[[str], object]] = field(default_factory=dict)
     latency: LatencyBar | None = None
+    uses_bound_operands: bool = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not self.contract_id:
@@ -633,6 +634,11 @@ class ServiceContract(Generic[RequestT]):
             raise ValueError(f"contract {self.contract_id!r} has duplicate criterion names")
         if "raw" in self.views:
             raise ValueError("'raw' is the reserved name of the untransformed response")
+        object.__setattr__(
+            self,
+            "uses_bound_operands",
+            any(p.bound_operand for c in self.criteria for p in c.postconditions),
+        )
         declared = set(self.views) | {"raw"}
         for criterion in self.criteria:
             for postcondition in criterion.postconditions:
