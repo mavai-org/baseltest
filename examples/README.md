@@ -104,7 +104,7 @@ The refusal is the feature: without the declared identity, the edited rules (or 
 
 ## `language-model/` — a real model, judged as structure
 
-The basket-builder from the [getting-started guide](../docs/GETTING-STARTED.md): a language model given a job, its response parsed as JSON (the `transforms:` block declares the `basket` view) and judged structurally — every item named, every quantity positive, plus per-input expectations encoding the shop's **house conventions** (canonical names, "a dozen" means 12, weights are not quantities, …) that drive the optimize walkthrough below. A second view, `judged`, comes from a custom `@transform` in `mavai-bindings.py` — a tiny in-process judge returning a dict of derived facts — and the contract addresses it with the same `$`-rooted `path:` syntax as the stock `basket` view: any view holding structure is structurally addressable. Needs a credential for the declared provider (or edit `mavai-services.yaml` to use `anthropic`, `mistral`, `ollama`, or `apertus`):
+The basket-builder from the [getting-started guide](../docs/GETTING-STARTED.md): a language model given a job, its response parsed as JSON (the `transforms:` block declares the `basket` view) and judged structurally — every item named, every quantity positive, plus checks against each instruction’s allowed names and specified quantities encoding the shop's **house conventions** (canonical names, "a dozen" means 12, weights are not quantities, …) that drive the optimize walkthrough below. A second view, `judged`, comes from a custom `@transform` in `mavai-bindings.py` — a tiny in-process judge returning a dict of derived facts — and the contract addresses it with the same `$`-rooted `path:` syntax as the stock `basket` view: any view holding structure is structurally addressable. Needs a credential for the declared provider (or edit `mavai-services.yaml` to use `anthropic`, `mistral`, `ollama`, or `apertus`):
 
 ```bash
 export OPENAI_API_KEY=...
@@ -116,6 +116,8 @@ basel measure basket-builder.yaml --samples 200 # measure posture: characterisat
 basel explore basket-builder.yaml               # explore posture: one descriptive
                                                     #   artefact per configuration
 ```
+
+Nine instructions retain a legacy `expected` quantity check, so baseltest issues a deprecation warning. The oil-and-sponge order checks the sponge quantity alone. The pasta order permits any positive quantity and any non-empty subset of its allowed names.
 
 The contract declares `intent: smoke` with a 0.8 bar, so a first `test` runs at the small smoke default (n = 5) — quick, cheap, and honest about what five samples can and cannot show. To graduate to a production bar: raise `threshold`, remove `intent: smoke`, and let the derived minimum size the run — or size it yourself with `--samples`. A high bar's derived minimum above 100 samples is refused rather than run silently (the message names the number to type): a materially expensive run should carry its cost visibly in the command line.
 
@@ -175,7 +177,7 @@ The services file's `optimizations:` section declares three searches; the `promp
 basel optimize basket-builder.yaml prompt-tuning --samples-per-iteration 30
 ```
 
-A representative run (yours will differ — every number here is a stochastic observation, which is the point of the framework):
+An earlier run of this example produced the following scores:
 
 ```
 iteration 0: score 0.1000 (3 of 30 responses met expectations)
@@ -190,9 +192,8 @@ stopped: no improvement within the window
 The staircase is engineered, and the machinery is worth reading because every part of it is an authoring surface you also have:
 
 - **The contract encodes house conventions** the baseline two-line prompt does not state — names are lowercase and singular, "a dozen" becomes 12, `500g of butter` is *one* butter, an uncounted item means quantity 1, nothing is invented. A bare model cannot guess a shop's private rulebook, so iteration 0 scores honestly low.
-- **Failure reasons carry the lesson.** Each per-input expectation is ordered so the first failing check produces a diagnosable reason (`response does not equal 'egg'` — a trial's reason is the *first* failing check's), and the meta-LLM must infer the general convention from the canonical value it quotes.
-- **`max-exemplars: 1` meters the curriculum.** Exemplars surface in input order and the inputs are grouped by rule, so the prompt engineer sees roughly one rule class per iteration instead of the whole rulebook at once — a staircase rather than a single jump.
-- **The meta prompt is itself engineered** (`stepper-config: system-prompt:`): it tells the meta-LLM to infer the convention behind the exemplar shown, add one rule with one worked example, and change nothing else. Prompt-engineering the prompt engineer is not a cheat; it is the skill the example teaches.
+- **Name checks precede quantity checks.** Every returned name is checked against `values.allowed-names` using `one-of: {from-input: allowed-names}`. If both the name and the order-specific quantity fail, the trial records the name check as its first failure. Its identifier is `postconditions[3].one-of`. The per-input standing carries the expected names.
+- **The tuner gets pooled evidence.** With `max-exemplars: 1`, the tuner sees up to one returned-value excerpt per failing check group. The built-in prompt engineer uses those observations to propose edits to the service prompt.
 - **The plateau window ends the story.** Once the score stops improving (`no-improvement-window: 2`), the run stops — with the curriculum exhausted there is nothing left to learn, and the trailing wobble (a perfect prompt "improved" into a slightly worse one) is the honest reason to stop touching a winning prompt.
 
 The artefact in `_baseltest/optimizations/` carries the full history — every prompt tried, per-iteration failure distributions, per-sample projections. Promotion is the same move as explore's: fold the winning `system-prompt` into the `configuration:` block, `basel measure`, and the drift check keeps the new identity honest.
