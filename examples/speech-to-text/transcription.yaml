@@ -23,20 +23,17 @@ criteria:
   - name: transcript-recovers-the-utterance
     threshold: 0.8
     postconditions:
-      - matches: '\w'                  # every transcript carries words
+      - matches: '\w'
+      - contains: {from-input: word}
 
 inputs:
-  # One `audio:` part per input. The `expected:` block judges the response
-  # (the transcript) — identical in shape to any text input's expectations.
+  # The service receives the audio file. The criterion reads the clip's word.
   - input:
       - audio: ./audio/clip-01.m4a
-    expected:
-      - contains: "fox"
+    values: {word: fox}
   - input:
       - audio: ./audio/clip-02.m4a
-    expected:
-      - contains: "city"
+    values: {word: city}
   - input:
       - audio: ./audio/clip-03.m4a
-    expected:
-      - contains: "three"
+    values: {word: three}

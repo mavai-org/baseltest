@@ -5,8 +5,10 @@ file** rather than a string. Each input in `transcription.yaml` is an
 `audio:` part naming a clip on disk; the framework resolves the path
 (relative to the contract), reads the bytes once, folds their content hash
 into the baseline's inputs identity, and hands the bound `stt` service a
-`FileInput`. The service returns a transcript, judged by the postconditions
-exactly as any text response would be.
+`FileInput`. The service returns a transcript. With baseltest 0.30.0 or later, each input
+supplies its required word in `values.word`. The criterion uses
+`contains: {from-input: word}` alongside its word-character check. Both
+checks must pass for a transcript to count as a success.
 
 ```bash
 basel test transcription.yaml                  # verdict at n = 5 (smoke)
@@ -19,11 +21,11 @@ basel check transcription.yaml                 # loads and validates — incl. t
 
 `audio/` holds three short spoken clips:
 
-| Clip | Utterance |
-|------|-----------|
-| `clip-01.m4a` | the quick brown fox |
-| `clip-02.m4a` | Basel is a beautiful city |
-| `clip-03.m4a` | testing one two three |
+| Clip | Utterance | Required word |
+|------|-----------|---------------|
+| `clip-01.m4a` | the quick brown fox | `fox` |
+| `clip-02.m4a` | Basel is a beautiful city | `city` |
+| `clip-03.m4a` | testing one two three | `three` |
 
 **The `stt` binding is a local simulation** (see `mavai-bindings.py`). It
 does *not* decode the audio: it looks up each clip's reference transcript
