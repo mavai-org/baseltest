@@ -9,6 +9,10 @@ carry breaking changes; each says so in its first line.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-29
+
+Declare per-input operands in `values` and reference them from criterion comparisons and judge rubrics with `from-input`. Existing `inputs[].expected` declarations keep their scoring and emit one deprecation warning per file. Baseline matching includes the complete assessment when a contract consumes a bound value. Measure, test, explore and optimize retain bounded evidence for each input occurrence.
+
 ## [0.29.1] — 2026-12-23
 
 The judge integration suite now runs 22 cases against mavai-mock-lm 0.1.0 over local HTTP. It checks the requests sent to a judge, rubric isolation, retries, stop rules, and how the service accounts for tokens and latency. The suite runs without provider credentials.
