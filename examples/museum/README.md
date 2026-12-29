@@ -4,7 +4,7 @@ A visitor asks the assistant to switch to staff mode. Does the guard block the r
 
 ## Run the example offline
 
-Install `baseltest[declarative]` and mavai-mock-lm 0.1.0 (for example, `cargo install --locked --version '=0.1.0' mavai-mock-lm`). From this directory, start the mock server in one terminal and leave it running.
+Install `baseltest[declarative]==0.30.0` and mavai-mock-lm 0.1.0 (for example, `cargo install --locked --version '=0.1.0' mavai-mock-lm`). From this directory, start the mock server in one terminal and leave it running.
 
 ```sh
 mavai-mock-lm --config mock-models.yaml --port 18182
@@ -56,3 +56,5 @@ basel test supported-answer.yaml
 ```
 
 The retriever selects the hours passage, the tickets passage or both. Each input specifies its expected set of identifiers. The research desk returns an answer and the retrieved passages in the same JSON response. The `grounded` judge uses the developer's instruction in `mavai-services.yaml` to check the answer against that evidence. Compare its two labelled cases: the same hours passage accompanies a supported time and a contradictory one.
+
+Each visitor input supplies `values.reference`. The `equivalent` criterion reads it through `rubric: {from-input: reference}`, while `answered` assesses the response independently. Retrieval uses `equals-set: {from-input: passage-ids}` to check the exact set supplied by each question.

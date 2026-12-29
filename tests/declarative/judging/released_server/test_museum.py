@@ -1,5 +1,6 @@
 """Verify the museum contracts and which judge instructions reach the released server."""
 
+import json
 from collections import Counter
 from importlib.resources import files
 from pathlib import Path
@@ -57,3 +58,16 @@ def test_museum_contract(contract: str, tmp_path: Path, requests_for: RequestRec
         if instruction in system
     )
     assert used == {name: samples for name in CONTRACTS[contract]}
+    if contract == "desk-visitor-questions":
+        assert [row.name for row in result.criterion_results] == ["answered", "equivalent"]
+        references = {
+            "When does the gallery open?": "Opening time is 10 am.",
+            "When is entry free?": "There is no admission charge on Tuesdays.",
+        }
+        for record, system in zip(records, systems, strict=True):
+            message = record["body"]["messages"][-1]["content"]
+            packet = json.loads(message.rsplit("\n\n", 1)[-1])
+            if INSTRUCTIONS["equivalent"] in system:
+                assert packet["rubric"] == references[packet["input"]]
+            else:
+                assert "rubric" not in packet
