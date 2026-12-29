@@ -60,6 +60,8 @@ its own confidence — nothing derived is persisted here.
 
 import hashlib
 import json
+import os
+import tempfile
 from pathlib import Path
 
 from baseltest.engine.artefact import latency_lines, quote
@@ -124,7 +126,21 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
                 axis = c.failure_axes.get(reason)
                 if axis is not None:
                     entry["reason"] = str(axis)
-            lines.append("      - " + json.dumps(entry))
+            qualified = [
+                (index, count)
+                for (check, index), count in c.occurrence_failures.items()
+                if check == reason
+            ]
+            if qualified:
+                for index, count in sorted(qualified):
+                    lines.append(
+                        "      - "
+                        + json.dumps(
+                            {**entry, "count": count, "inputIndex": index}, ensure_ascii=False
+                        )
+                    )
+            else:
+                lines.append("      - " + json.dumps(entry, ensure_ascii=False))
     if c.judgement is not None:
         lines.extend(
             [
@@ -153,6 +169,7 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
             stated: dict[str, object] = {
                 "inputIndex": row.input_index,
                 "check": bounded_key(row.postcondition),
+                "provenance": str(row.provenance),
                 "optional": row.optional,
                 "passed": row.passed,
                 "failed": row.failed,
@@ -179,7 +196,7 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
                 ]
             if row.elided:
                 stated["elided"] = row.elided
-            lines.append("        - " + json.dumps(stated))
+            lines.append("        - " + json.dumps(stated, ensure_ascii=False))
     return lines
 
 
@@ -262,6 +279,31 @@ def write_baseline(record: BaselineRecord, directory: Path) -> Path:
     assertion by construction.
     """
     directory.mkdir(parents=True, exist_ok=True)
+    from .reader import read_baseline
+
     path = directory / baseline_filename(record)
-    path.write_text(render_baseline(record), encoding="utf-8")
-    return path
+    identity = (
+        record.service_contract_id,
+        record.service_name,
+        record.inputs_identity,
+        dict(record.covariate_profile),
+    )
+    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    with tempfile.TemporaryDirectory(dir=directory) as staging:
+        temporary = Path(staging) / "record.tmp"
+        temporary.write_bytes(render_baseline(record).encode("utf-8"))
+        for candidate in (path, path.with_stem(f"{path.stem}-{digest}")):
+            try:
+                os.link(temporary, candidate)
+            except FileExistsError:
+                previous = read_baseline(candidate)
+                if (
+                    previous.contract_id,
+                    previous.service_name,
+                    previous.inputs_identity,
+                    previous.covariate_profile,
+                ) != identity:
+                    continue
+                os.replace(temporary, candidate)
+            return candidate
+        raise ValueError(f"baseline identity filename collision for {path.name}")

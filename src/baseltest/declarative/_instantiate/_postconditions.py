@@ -10,6 +10,7 @@ declaration is per input, and assembled into the :class:`Criterion` the
 engine judges.
 """
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
@@ -82,7 +83,6 @@ _SCALAR_VALUE_FORMS: dict[str, Callable[..., Postcondition]] = {
 # a declared view and a path; set-of arrives normalised (lists deduped,
 # min-present resolved to a count, refuse-extras defaulted).
 _SET_FORMS: dict[str, Callable[..., Postcondition]] = {
-    "equals-set": lambda arg, view: equals_set(list(arg), view=view),
     "contains-set": lambda arg, view: contains_set(list(arg), view=view),
     "count-equals": lambda arg, view: count_equals(int(arg), view=view),
     "set-of": lambda arg, view: set_of(
@@ -170,11 +170,16 @@ def _build_form_check(
         )
         return judged_postcondition(declaration, judge, view, selection)
     form_key = declaration.form.value
-    if form_key in _SET_FORMS:
+    if declaration.form is Form.EQUALS_SET or form_key in _SET_FORMS:
         # The parser guarantees a declared view and a path — a collection
         # only exists as a selection.
         assert declaration.path is not None
-        inner = _SET_FORMS[form_key](declaration.argument, RAW_VIEW)
+        if declaration.form is Form.EQUALS_SET:
+            inner = equals_set(
+                declaration.argument, view=RAW_VIEW, distinct=declaration.distinct_set_equality
+            )
+        else:
+            inner = _SET_FORMS[form_key](declaration.argument, RAW_VIEW)
         language, expression, compiled, check_value_type = _compiled_path(
             declaration.path, view, transforms, where
         )
@@ -289,16 +294,27 @@ def _build_criterion(
     # Declared order is evaluation order: the criterion's own forms, then
     # the input's expectations.
     postconditions = []
+    binds_inputs = any(form.variants for form in declaration.forms)
     for ordinal, form in enumerate(declaration.forms):
-        if not form.variants:
-            postconditions.append(_build_form(form, transforms, where, registry, judges))
-            continue
         name = f"postconditions[{ordinal}].{form.form.value}"
-        checks = tuple(
-            replace(_build_form(variant, transforms, where, registry, judges), name=name)
-            for variant in form.variants
-        )
-        postconditions.append(replace(checks[0], variants=checks))
+        if not form.variants:
+            literal = _build_form(form, transforms, where, registry, judges)
+            if binds_inputs:
+                literal = replace(literal, name=name)
+                if form.form is Form.PARSES:
+                    literal = replace(literal, expected=None)
+            postconditions.append(literal)
+            continue
+        variants = []
+        for variant in form.variants:
+            concrete = _build_form(variant, transforms, where, registry, judges)
+            if variant.form is not Form.JUDGE:
+                concrete = replace(
+                    concrete,
+                    expected=bounded_excerpt(json.dumps(variant.argument, ensure_ascii=False)),
+                )
+            variants.append(replace(concrete, name=name, bound_operand=True))
+        postconditions.append(replace(variants[0], variants=tuple(variants)))
     postconditions.extend(expected)
     provenance = ThresholdProvenance(
         origin=declaration.threshold_origin or "unspecified",

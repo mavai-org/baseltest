@@ -20,8 +20,9 @@ from .._parser import ContractDeclaration
 from .._registry import Registry
 from .._schema_walk import validate_declared_paths
 from .._services import ServiceDefinition
+from ._assessment import assessment_profile
 from ._baseline import BaselineContext, _empirical_criteria, _resolve_matching_baseline
-from ._judges import NO_JUDGES, judge_covariates, resolve_judges
+from ._judges import NO_JUDGES, resolve_judges
 from ._latency import _latency_bar
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import (
@@ -126,7 +127,7 @@ def instantiate(
     judges = resolve_judges(declaration, services)
     # Every judge the contract names is part of what is measured: one
     # identity entry per judge, matched against a baseline like any other.
-    service_provenance = {**service_provenance, **judge_covariates(declaration, services)}
+    service_provenance = assessment_profile(declaration, services, service_provenance)
     expected = _expected_postconditions(declaration.expected_pairs, transforms, registry, judges)
 
     skipped: list[tuple[str, str]] = []

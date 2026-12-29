@@ -62,5 +62,5 @@ def bind_criterion_form(
                 re.compile(concrete.argument)
             except re.error as exc:
                 raise _fail(f"{location}: invalid regular expression: {exc}") from exc
-        variants.append(concrete)
+        variants.append(replace(concrete, distinct_set_equality=key == "equals-set"))
     return replace(variants[0], variants=tuple(variants))

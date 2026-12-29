@@ -106,9 +106,14 @@ class CriterionCharacterisation:
     undecided: int = 0
     undecided_causes: Mapping[str, int] = field(default_factory=dict)
 
+    occurrence_failures: Mapping[tuple[str, int], int] = field(default_factory=dict)
+
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "failure_distribution", MappingProxyType(dict(self.failure_distribution))
+        )
+        object.__setattr__(
+            self, "occurrence_failures", MappingProxyType(dict(self.occurrence_failures))
         )
         object.__setattr__(self, "failure_axes", MappingProxyType(dict(self.failure_axes)))
         object.__setattr__(self, "delivery_causes", MappingProxyType(dict(self.delivery_causes)))
@@ -220,6 +225,7 @@ class BaselineRecord:
                 trials=tally.trials,
                 failure_distribution=dict(tally.failure_reasons),
                 failure_axes=dict(tally.failure_axes),
+                occurrence_failures=dict(tally.occurrence_failures),
                 delivery_causes=dict(tally.delivery_causes),
                 judgement=judgement,
                 standings=criterion_result.standings,
@@ -227,7 +233,13 @@ class BaselineRecord:
                 # A zero-failures criterion is observational: it states its
                 # counts and no rate, bound or procedure (§1.4.5).
                 mode=CriterionMode.OBSERVATIONAL if observational else CriterionMode.INFERENTIAL,
-                procedure=None if observational else CriterionProcedure.REGRESSION,
+                procedure=(
+                    None
+                    if observational
+                    else CriterionProcedure.COMPLIANCE
+                    if criterion_result.criterion.threshold is not None
+                    else CriterionProcedure.REGRESSION
+                ),
                 wilson_lower_bound=(
                     wilson_lower_bound(tally.successes, tally.trials, confidence_level)
                     if tally.trials and not observational

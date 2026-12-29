@@ -30,6 +30,7 @@ from baseltest.contract import (
     ServiceContract,
     UndecidedCause,
 )
+from baseltest.engine.naming import bounded_excerpt
 from baseltest.statistics import compose_overall_verdict
 
 from ..latency import evaluate_latency
@@ -197,6 +198,10 @@ def _reduce_samples(
     for outcome in sorted(outcomes, key=lambda o: o.ordinal):
         for name, evaluation in outcome.evaluations:
             tallies[name].record(evaluation)
+            if evaluation.failed and evaluation.reason:
+                failed_check = descriptors[name].get(evaluation.reason)
+                if failed_check is not None and failed_check.bound_operand:
+                    tallies[name].occurrence_failures[(evaluation.reason, outcome.input_index)] += 1
             per_check = counts[name]
             excerpts = dict(evaluation.subjects)
             causes = {call.postcondition: call.undecided_cause for call in evaluation.judge_calls}
@@ -264,6 +269,8 @@ def _standing(
         for (excerpt, held), count in ordered[:_EXEMPLAR_CAP]
     )
     elided = sum(count for _, count in ordered[_EXEMPLAR_CAP:])
+    if descriptor is not None and descriptor.bound_operand and descriptor.judge is None:
+        elided += row[0] + row[1] - sum(value_tally.values())
     return PostconditionStanding(
         input_index=input_index,
         postcondition=check,
@@ -339,7 +346,7 @@ def _judge_activity(
                         JudgeFailedTrial(
                             trial=outcome.ordinal,
                             input_index=outcome.input_index,
-                            reasoning=report.reasoning or "",
+                            reasoning=bounded_excerpt(report.reasoning or ""),
                         )
                     )
                 if call.undecided_cause == UndecidedCause.JUDGE_UNDELIVERED:

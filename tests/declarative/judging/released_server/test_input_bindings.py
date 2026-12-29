@@ -52,6 +52,7 @@ def test_bound_rubric_routes_by_occurrence(
             message = record["body"]["messages"][-1]["content"]
             assert json.loads(message.rsplit("\n\n", 1)[-1]) == packet
     for criterion in result.criterion_results:
+        assert all(not row.observed for row in criterion.standings)
         assert [(r.input_index, r.passed, r.failed) for r in criterion.standings] == [
             (
                 i,

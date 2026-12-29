@@ -97,6 +97,9 @@ inputs:
 
 Only the equivalence judge receives the reference. A deterministic check can bind an operand the same way, for example `equals-set: {from-input: passage-ids}` on a selection. Each referenced name must exist on every input and resolve to a valid literal for that operator. A bound rubric also accepts the usual UTF-8 file reference. Repeated input text can carry different values on different entries. The service receives its original arguments.
 
+For `equals-set: {from-input: passage-ids}`, expected `[hours, hours]` and returned `[hours]` count as equal, as do expected `[hours]` and returned `[hours, hours]`. Number, boolean, string and null members keep their JSON types. Literal `equals-set` (including in `inputs[].expected`) and all forms of `contains-set` continue to count occurrences.
+
+
 The reader reports one deprecation warning per loaded file containing input-level `expected`. Shared comparisons can migrate to criterion-owned checks. Keep sparse legacy checks when moving them to a criterion would change their applicability.
 
 `expected:` takes a single form mapping or a non-empty list of them, using exactly the postcondition-form vocabulary below (except `parses:`, which is criterion-level). Per-input expectations require the contract to declare **exactly one** criteria entry — with several, their owner would be ambiguous. A failing per-input expectation reports its reason prefixed with the input it judged.
@@ -191,7 +194,7 @@ Each postcondition entry declares exactly one form, optionally qualified by `in:
 | `equals-ci` | string          | The subject equals the string after Unicode case-folding, trimming, and collapsing whitespace runs — and nothing more.                                               |
 | `is-null`   | the literal `true` | The subject is JSON `null`, or the path selected nothing — distinct from the string `"null"`.                                                                     |
 | `is`        | boolean         | The subject is JSON `true`/`false` **by identity** — never the strings `"true"`/`"false"` or the numbers 1/0.                                                        |
-| `equals-set`| list of scalars | The selected values equal the list as a **multiset** — order-independent, duplicates significant.                                                                    |
+| `equals-set`| list of scalars | A bound operand compares distinct typed members. A literal operand counts occurrences on both sides.                                                                    |
 | `contains-set` | list of scalars | Every listed element appears among the selected values (all-of).                                                                                                  |
 | `count-equals` | integer      | The path selected exactly that many values (`count-equals: 0` asserts an empty selection).                                                                           |
 | `set-of`    | mapping         | The graded set claim: every `required:` member appears, at least `min-present:` of the `optional:` members appear, and — under `refuse-extras: true`, the default — nothing unlisted appears. Judged by membership: a set is a set (see below).                    |
@@ -219,7 +222,7 @@ The value-comparison forms judge a structured response against expected values *
     refuse-extras: true        # nothing unlisted may appear (the default)
 ```
 
-The check holds iff every `required:` member appears, at least `min-present:` distinct `optional:` members appear (absent, the floor is 0 — the optional list is then purely an extras allowance), and, under `refuse-extras:`, every selected element is a declared member. Unlike the sharp forms, **membership is what counts — a set is a set**: duplicates collapse to one entry on both sides, so a member listed twice draws a console warning (it is almost certainly a typo, never a multiplicity claim — state exact multiplicity with `equals-set`), and a subject element appearing twice is one member present, never an extra. Failure reasons state the arithmetic — the missing required members, the present-versus-floor count, and any extras, by name.
+The check holds iff every `required:` member appears, at least `min-present:` distinct `optional:` members appear (absent, the floor is 0 — the optional list is then purely an extras allowance), and, under `refuse-extras:`, every selected element is a declared member. **Membership is what counts**: duplicates collapse to one entry on both sides, so a member listed twice draws a console warning (it is almost certainly a typo, never a multiplicity claim — state exact multiplicity with a literal `equals-set`), and a subject element appearing twice is one member present, never an extra. Failure reasons state the arithmetic — the missing required members, the present-versus-floor count, and any extras, by name.
 
 Spellings a sharper form owns are refused naming it: a `set-of` without `optional:` members states `equals-set` (or, with `refuse-extras: false`, `contains-set`) — say that. A `min-present:` equal to the optional list's size means every optional member is required — move them to `required:`. The pure-subset claim ("nothing invented, omissions tolerated") is `set-of: {optional: [...], refuse-extras: true}` — the one graded claim with no sharper spelling. `set-of` grades *inside* one check; the partial-credit machinery below grades *between* checks — they compose, and neither substitutes for the other.
 

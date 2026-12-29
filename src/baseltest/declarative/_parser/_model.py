@@ -89,6 +89,8 @@ class FormDeclaration:
     rubric: str | None = None
     # Checked literal form per occurrence, in declared input order.
     variants: tuple["FormDeclaration", ...] = ()
+    # A bound equals-set compares distinct members on both sides.
+    distinct_set_equality: bool = False
 
 
 @dataclass(frozen=True, slots=True)

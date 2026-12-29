@@ -1,0 +1,26 @@
+<?xml version='1.0' encoding='utf-8'?>
+<verdict-record xmlns="http://mavai.org/verdict/1.0" version="1.11" methodology-version="1.7.0" timestamp="2026-12-02T10:00:00+00:00" generator="worked-example">
+  <identity use-case-id="retrieved-passages" />
+  <execution planned-samples="200" samples-executed="200" successes="198" failures="2" elapsed-ms="412000" intent="VERIFICATION" confidence="0.95" />
+  <covariates aligned="true" />
+  <provenance origin="UNSPECIFIED" />
+  <termination reason="COMPLETED" />
+  <per-criterion>
+    <criterion id="expected-passages" verdict="PASS" pass="198" fail="2" inconclusive="0" total="200" observed-rate="0.99" threshold="0.8" decision-rule="compliance/exact-binomial" decision-rule-version="1" required-pass="170" />
+    <composite value="PASS" mode="enforced" />
+  </per-criterion>
+  <postcondition-standings>
+    <criterion name="expected-passages">
+      <row input-index="0" check="postconditions[0].parses" optional="false" passed="100" failed="0" skipped="0" observed-fraction="1.0" form="parses" />
+      <row input-index="0" check="postconditions[1].equals-set" optional="false" passed="100" failed="0" skipped="0" observed-fraction="1.0" form="equals-set" expected="[&quot;hours&quot;]" path="$[*]">
+        <observed excerpt="[&quot;hours&quot;]" count="100" held="true" />
+      </row>
+      <row input-index="1" check="postconditions[0].parses" optional="false" passed="100" failed="0" skipped="0" observed-fraction="1.0" form="parses" />
+      <row input-index="1" check="postconditions[1].equals-set" optional="false" passed="98" failed="2" skipped="0" observed-fraction="0.98" form="equals-set" expected="[&quot;tickets&quot;, &quot;hours&quot;]" path="$[*]">
+        <observed excerpt="[&quot;hours&quot;]" count="2" held="false" />
+        <observed excerpt="[&quot;tickets&quot;, &quot;hours&quot;]" count="98" held="true" />
+      </row>
+    </criterion>
+  </postcondition-standings>
+  <verdict value="PASS" decision-rule="compliance/exact-binomial" decision-rule-version="1" />
+</verdict-record>
