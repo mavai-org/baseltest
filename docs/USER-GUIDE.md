@@ -79,28 +79,93 @@ Input values are JSON-expressible scalars (string, number, boolean); a list must
 
 **Do not sort your inputs** by difficulty or by any other characteristic. Inputs are cycled in list order, so a run that covers only part of a sorted list measures a different mix from its baseline.
 
-A criterion can compare a different value on each input while measuring one property across the corpus. Declare the check on the criterion and give each input its operand under an author-chosen name.
+#### Judging responses with input-bound operands
+
+A museum desk can answer a question directly and still give the wrong opening time. Declare two criteria so that you can measure those properties independently. In `mavai-services.yaml`, the desk and catalogue produce responses. The two `language-model-judge` services assess responses using versioned stock prompts. These `mock/...` model names belong to the local museum scenario.
 
 ```yaml
+format: mavai-services/1
+services:
+  catalogue:
+    type: language-model
+    configuration:
+      model: mock/catalogue
+      system-prompt: Answer the museum visitor.
+  visitor-desk:
+    type: language-model
+    configuration:
+      model: mock/visitor-desk
+      system-prompt: Answer the museum visitor.
+  answered:
+    type: language-model-judge
+    configuration:
+      model: mock/museum-judge
+      system-prompt:
+        stock: judge/answers-the-question@1
+  equivalent:
+    type: language-model-judge
+    configuration:
+      model: mock/museum-judge
+      system-prompt:
+        stock: judge/equivalent@1
+```
+
+In `visitor.yaml`, each criterion names its judge. The author chooses the key `reference-answer`. When a sample selects an input entry, `{from-input: reference-answer}` supplies that entry’s value as the complete rubric. Place the mapping in the operand position, outside any quoted prompt text.
+
+```yaml
+format: mavai-contract/1
+contract: desk-visitor-questions
+service: visitor-desk
 criteria:
   - name: answered
     judge: answered
   - name: equivalent
     judge: equivalent
-    rubric: {from-input: reference}
+    rubric: {from-input: reference-answer}
 inputs:
   - input: When does the gallery open?
-    values: {reference: "Opening time is 10 am."}
+    values:
+      reference-answer: Opening time is 10 am.
   - input: When is entry free?
-    values: {reference: "Entry is free on Tuesdays."}
+    values:
+      reference-answer: There is no admission charge on Tuesdays.
 ```
 
-Only the equivalence judge receives the reference. A deterministic check can bind an operand the same way, for example `equals-set: {from-input: passage-ids}` on a selection. Each referenced name must exist on every input and resolve to a valid literal for that operator. A bound rubric also accepts the usual UTF-8 file reference. Repeated input text can carry different values on different entries. The service receives its original arguments.
+For the first question, the desk receives only “When does the gallery open?”. Both judges receive that question and the desk’s response. Only the equivalence judge also receives “Opening time is 10 am.”. In the mock scenario the desk answers 6 pm, so `answered` passes and `equivalent` fails on that trial. Measure records an observation for each criterion. A probabilistic test uses each criterion’s declared threshold or matching empirical baseline to decide its verdict. A judge may also return `cannot-judge`, leaving that judgement undecided.
+
+The same lookup works for deterministic comparisons. In `retrieval.yaml`, `parses` checks that the response is valid JSON and `$[*]` selects the passage IDs. Each question supplies its own expected IDs.
+
+```yaml
+format: mavai-contract/1
+contract: retrieved-passages
+service: catalogue
+transforms: {ids: json}
+criteria:
+  - name: expected-passages
+    threshold: 0.8
+    postconditions:
+      - parses: ids
+      - in: ids
+        path: "$[*]"
+        equals-set: {from-input: passage-ids}
+inputs:
+  - input: When does the gallery open?
+    values:
+      passage-ids: [hours]
+  - input: What are the gallery hours and when is entry free?
+    values:
+      passage-ids: [tickets, hours]
+```
+
+If the catalogue returns `["hours"]` for both questions, the first observation passes and the second fails because `tickets` is missing. Measure records one success in two trials for `expected-passages`.
+
+Supply every referenced key on every input entry, with the type its check accepts. Two entries with identical question text may supply different values. An unused value adds no check. Changing a used reference answer changes the whole contract’s assessment and calls for a fresh empirical baseline.
+
+Legacy `inputs[].expected` still runs its checks for the entries that declare them, under its existing single-criterion rule. It produces one deprecation warning per contract. Migrate a shared check by moving it to the criterion and supplying its operand on each entry. Keep a sparse legacy check if applying it to every input would change what you measure.
+
+A rubric value may also use `{file: path}` to read UTF-8 text. The [museum integration tests](../tests/declarative/judging/released_server/test_input_bindings.py) run these contracts with mavai-mock-lm 0.1.0. From the repository root, run `python -m pytest tests/declarative/judging/released_server/test_input_bindings.py`.
 
 For `equals-set: {from-input: passage-ids}`, expected `[hours, hours]` and returned `[hours]` count as equal, as do expected `[hours]` and returned `[hours, hours]`. Number, boolean, string and null members keep their JSON types. Literal `equals-set` (including in `inputs[].expected`) and all forms of `contains-set` continue to count occurrences.
-
-
-The reader reports one deprecation warning per loaded file containing input-level `expected`. Shared comparisons can migrate to criterion-owned checks. Keep sparse legacy checks when moving them to a criterion would change their applicability.
 
 `expected:` takes a single form mapping or a non-empty list of them, using exactly the postcondition-form vocabulary below (except `parses:`, which is criterion-level). Per-input expectations require the contract to declare **exactly one** criteria entry — with several, their owner would be ambiguous. A failing per-input expectation reports its reason prefixed with the input it judged.
 
