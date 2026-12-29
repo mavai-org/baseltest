@@ -484,20 +484,29 @@ def _collective_type_failure(form: str, subject: Any) -> PostconditionResult:
     )
 
 
-def equals_set(expected: Sequence[Any], view: str = "raw") -> Postcondition:
-    """The selection equals the operand as a multiset — order-independent,
-    duplicates significant."""
-    expected_counts = Counter(_element_key(item) for item in expected)
+def equals_set(
+    expected: Sequence[Any], view: str = "raw", *, distinct: bool = False
+) -> Postcondition:
+    """Compare typed members; with distinct equality each member counts once."""
+
+    def members(items: Sequence[Any]) -> Counter[tuple[str, Any]] | set[tuple[str, Any]]:
+        keys = (_element_key(item) for item in items)
+        return set(keys) if distinct else Counter(keys)
+
+    expected_members = members(expected)
     operand = list(expected)
 
     def check(subject: Any) -> PostconditionResult:
         selected = _selection(subject)
         if selected is None:
             return _collective_type_failure("equals-set", subject)
-        if Counter(_element_key(item) for item in selected) == expected_counts:
+        if distinct and any(isinstance(item, dict | list) for item in selected):
+            return PostconditionResult.failed("equals-set selected a non-scalar member")
+        if members(selected) == expected_members:
             return PostconditionResult.ok()
+        comparison = "set" if distinct else "multiset"
         return PostconditionResult.failed(
-            f"selected values {selected!r} do not equal {operand!r} as a multiset"
+            f"selected values {selected!r} do not equal {operand!r} as a {comparison}"
         )
 
     return Postcondition(

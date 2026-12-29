@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
+from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
 from baseltest.engine.run.identity import ASSESSMENT_COVARIATE, canonical_input
@@ -37,8 +38,10 @@ def _typed_member(value: Any) -> list[Any]:
     return ["number", _decimal(value)]
 
 
-def _members(values: Sequence[Any]) -> list[list[Any]]:
+def _members(values: Sequence[Any], *, distinct: bool = True) -> list[list[Any]]:
     members = [_typed_member(value) for value in values]
+    if not distinct:
+        return sorted(members, key=_encoded)
     by_encoding = {_encoded(member): member for member in members}
     return [by_encoding[k] for k in sorted(by_encoding)]
 
@@ -49,8 +52,19 @@ def _operand(check: FormDeclaration) -> Any:
         return check.rubric
     if op in (Form.EQ, Form.NE, Form.GT, Form.GE, Form.LT, Form.LE):
         return _decimal(arg)
-    if op in (Form.EQUALS_SET, Form.CONTAINS_SET):
-        return _members(arg)
+    if op is Form.EQUALS_SET:
+        return (
+            _members(arg)
+            if check.distinct_set_equality
+            else ["multiset", _members(arg, distinct=False)]
+        )
+    if op is Form.CONTAINS_SET:
+        members = _members(arg, distinct=False)
+        # Containment with unique requirements is ordinary membership. Repeated
+        # requirements distinguish this reader from a membership-only reader.
+        if any(left == right for left, right in pairwise(members)):
+            return ["multiset", members]
+        return members
     if op is Form.SET_OF:
         return [
             _members(arg["required"]),

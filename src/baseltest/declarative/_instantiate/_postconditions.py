@@ -83,7 +83,6 @@ _SCALAR_VALUE_FORMS: dict[str, Callable[..., Postcondition]] = {
 # a declared view and a path; set-of arrives normalised (lists deduped,
 # min-present resolved to a count, refuse-extras defaulted).
 _SET_FORMS: dict[str, Callable[..., Postcondition]] = {
-    "equals-set": lambda arg, view: equals_set(list(arg), view=view),
     "contains-set": lambda arg, view: contains_set(list(arg), view=view),
     "count-equals": lambda arg, view: count_equals(int(arg), view=view),
     "set-of": lambda arg, view: set_of(
@@ -171,11 +170,16 @@ def _build_form_check(
         )
         return judged_postcondition(declaration, judge, view, selection)
     form_key = declaration.form.value
-    if form_key in _SET_FORMS:
+    if declaration.form is Form.EQUALS_SET or form_key in _SET_FORMS:
         # The parser guarantees a declared view and a path — a collection
         # only exists as a selection.
         assert declaration.path is not None
-        inner = _SET_FORMS[form_key](declaration.argument, RAW_VIEW)
+        if declaration.form is Form.EQUALS_SET:
+            inner = equals_set(
+                declaration.argument, view=RAW_VIEW, distinct=declaration.distinct_set_equality
+            )
+        else:
+            inner = _SET_FORMS[form_key](declaration.argument, RAW_VIEW)
         language, expression, compiled, check_value_type = _compiled_path(
             declaration.path, view, transforms, where
         )
