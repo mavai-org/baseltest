@@ -59,11 +59,12 @@ Checks run in the order written, and a judge is not asked once an earlier check 
 
 ## A rubric per input
 
-Some judgements need a reference answer that differs per question. `rubric:` supplies it, under that input's `expected:`:
+The dosage criterion uses `matches: {from-input: response-pattern}` first. All four questions supply the same nonblank pattern. Three need an equivalence judgement, each with its own reference. Those sparse checks remain under `expected:`, which produces a legacy-format warning. The first question also checks for the digit before calling the judge:
 
 ```yaml
 inputs:
   - input: "How much paracetamol can an adult take in a day?"
+    values: {response-pattern: '\S'}
     expected:
       - contains: "4"
       - judge: equivalent
