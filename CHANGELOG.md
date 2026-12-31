@@ -9,6 +9,10 @@ carry breaking changes; each says so in its first line.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-31
+
+Measure labelled System One decisions and compare incumbent and candidate occurrence records with the explicit comparison manifest.
+
 ## [0.30.0] - 2026-12-29
 
 Declare per-input operands in `values` and reference them from criterion comparisons and judge rubrics with `from-input`. Existing `inputs[].expected` declarations keep their scoring and emit one deprecation warning per file. Baseline matching includes the complete assessment when a contract consumes a bound value. Measure, test, explore and optimize retain bounded evidence for each input occurrence.
