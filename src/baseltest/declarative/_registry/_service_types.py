@@ -161,5 +161,6 @@ def _builtin_service_types() -> tuple[ServiceTypeContract, ...]:
     # sits above this one; importing it at call time keeps the module graph
     # acyclic while still seeding every fresh registry.
     from .._services import _language_model_judge_type, _language_model_type
+    from .._services._decision_model import decision_model_type
 
-    return (_language_model_type(), _language_model_judge_type())
+    return (_language_model_type(), _language_model_judge_type(), decision_model_type())

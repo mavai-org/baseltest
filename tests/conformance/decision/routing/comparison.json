@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "mavai-decision-comparison-1",
+  "sources": {
+    "manifest": "sha256:98c09422de5c9709350f37b66f50e0a4788a8e2b9c8fd2949654f16ed2b5045d",
+    "incumbentBaseline": "sha256:0edb1a92612b10fe11de2863153b08d18b9fbaa5f1b4534b628c21050f960f2a",
+    "incumbentEvidence": "sha256:88e5454c88d58aed2366ce998e0a1cce6fc36a86e86f6fa602d97ae2b4a1d1f4",
+    "candidateBaseline": "sha256:9f50f3371afd551929fb57b1c37f39fa72011dc6fd8b9a571e36f87a6e166d33",
+    "candidateEvidence": "sha256:8d3bd5c1e9fcceb16c32408212c8f6b61b9f677cd074736b13508103e74cfbcf"
+  },
+  "status": "paired-descriptive",
+  "counts": {
+    "bothCorrect": 2,
+    "incumbentOnly": 1,
+    "candidateOnly": 1,
+    "neitherCorrect": 0
+  },
+  "rows": [
+    {
+      "occurrence": "input-1",
+      "repetition": 1,
+      "incumbent": {
+        "status": "selected",
+        "passed": true
+      },
+      "candidate": {
+        "status": "selected",
+        "passed": true
+      }
+    },
+    {
+      "occurrence": "input-2",
+      "repetition": 1,
+      "incumbent": {
+        "status": "selected",
+        "passed": true
+      },
+      "candidate": {
+        "status": "selected",
+        "passed": true
+      }
+    },
+    {
+      "occurrence": "input-3",
+      "repetition": 1,
+      "incumbent": {
+        "status": "selected",
+        "passed": false
+      },
+      "candidate": {
+        "status": "selected",
+        "passed": true
+      }
+    },
+    {
+      "occurrence": "input-4",
+      "repetition": 1,
+      "incumbent": {
+        "status": "selected",
+        "passed": true
+      },
+      "candidate": {
+        "status": "tie",
+        "passed": false
+      }
+    }
+  ],
+  "incumbent": {
+    "attempted": 4,
+    "correct": 3,
+    "delivered": 4,
+    "deliveryFailures": {},
+    "ties": 0,
+    "abstentions": 0,
+    "providerAttempts": 4,
+    "totalElapsedMs": 46,
+    "usageCoverage": 4,
+    "knownUsage": {
+      "inputTokens": 80,
+      "outputTokens": 12
+    },
+    "costCoverage": 4,
+    "totalCostMicrousd": 92,
+    "pricing": {
+      "currency": "USD",
+      "basis": "synthetic-v1"
+    }
+  },
+  "candidate": {
+    "attempted": 4,
+    "correct": 3,
+    "delivered": 4,
+    "deliveryFailures": {},
+    "ties": 1,
+    "abstentions": 0,
+    "providerAttempts": 4,
+    "totalElapsedMs": 46,
+    "usageCoverage": 4,
+    "knownUsage": {
+      "inputTokens": 80,
+      "outputTokens": 12
+    },
+    "costCoverage": 4,
+    "totalCostMicrousd": 92,
+    "pricing": {
+      "currency": "USD",
+      "basis": "synthetic-v1"
+    }
+  },
+  "transition": {
+    "provider": {
+      "incumbent": "fixture-a",
+      "candidate": "fixture-b"
+    },
+    "model": {
+      "incumbent": "router-a-v1",
+      "candidate": "router-b-v2"
+    },
+    "endpoint": {
+      "incumbent": "local-a",
+      "candidate": "local-b"
+    }
+  }
+}

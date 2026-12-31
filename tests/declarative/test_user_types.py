@@ -204,7 +204,8 @@ class TestConfigurationRefusals:
                 SERVICES.replace("type: fortune-teller", "type: fortune-tellers"), registry
             )
         message = str(refusal.value)
-        assert "registered types: language-model, language-model-judge, fortune-teller" in message
+        expected = "registered types: decision-model, language-model, language-model-judge"
+        assert expected + ", fortune-teller" in message
         assert "did you mean 'fortune-teller'?" in message
 
     def test_factory_returning_a_non_callable_is_refused(self, tmp_path: Path) -> None:

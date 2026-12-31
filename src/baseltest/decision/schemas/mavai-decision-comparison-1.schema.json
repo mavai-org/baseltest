@@ -1,0 +1,468 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mavai-org/mavai-R/schema/mavai-decision-comparison-1.schema.json",
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "status",
+        "sources",
+        "rows",
+        "counts",
+        "incumbent",
+        "candidate",
+        "transition"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "mavai-decision-comparison-1"
+        },
+        "status": {
+          "const": "paired-descriptive"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "occurrence",
+              "repetition",
+              "incumbent",
+              "candidate"
+            ],
+            "properties": {
+              "occurrence": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+              },
+              "repetition": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "incumbent": {
+                "$ref": "#/$defs/outcome"
+              },
+              "candidate": {
+                "$ref": "#/$defs/outcome"
+              }
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bothCorrect",
+            "incumbentOnly",
+            "candidateOnly",
+            "neitherCorrect"
+          ],
+          "properties": {
+            "bothCorrect": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "incumbentOnly": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "candidateOnly": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "neitherCorrect": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "incumbent": {
+          "$ref": "#/$defs/summary"
+        },
+        "candidate": {
+          "$ref": "#/$defs/summary"
+        },
+        "transition": {
+          "$ref": "#/$defs/transition"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "status",
+        "sources",
+        "reason",
+        "incumbent",
+        "candidate",
+        "transition"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "mavai-decision-comparison-1"
+        },
+        "status": {
+          "const": "aggregate-only"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
+        },
+        "reason": {
+          "const": "occurrence-evidence-unavailable"
+        },
+        "incumbent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempted",
+            "correct"
+          ],
+          "properties": {
+            "attempted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "correct": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "candidate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "attempted",
+            "correct"
+          ],
+          "properties": {
+            "attempted": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "correct": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "transition": {
+          "$ref": "#/$defs/transition"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "status",
+        "sources",
+        "reason",
+        "field"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": "mavai-decision-comparison-1"
+        },
+        "status": {
+          "const": "refused"
+        },
+        "sources": {
+          "$ref": "#/$defs/sources"
+        },
+        "reason": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "field": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest",
+        "incumbentBaseline",
+        "candidateBaseline",
+        "incumbentEvidence",
+        "candidateEvidence"
+      ],
+      "properties": {
+        "manifest": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "incumbentBaseline": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "candidateBaseline": {
+          "type": "string",
+          "pattern": "^sha256:[a-f0-9]{64}$"
+        },
+        "incumbentEvidence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "candidateEvidence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^sha256:[a-f0-9]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "outcome": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "passed"
+          ],
+          "properties": {
+            "status": {
+              "const": "selected"
+            },
+            "passed": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "passed"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "tie",
+                "abstained"
+              ]
+            },
+            "passed": {
+              "const": false
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "passed",
+            "cause"
+          ],
+          "properties": {
+            "status": {
+              "const": "delivery-failed"
+            },
+            "passed": {
+              "const": false
+            },
+            "cause": {
+              "enum": [
+                "unreachable",
+                "client-deadline",
+                "peer-timeout",
+                "server-error",
+                "unusable-response",
+                "rate-limited"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "attempted",
+        "correct",
+        "delivered",
+        "ties",
+        "abstentions",
+        "deliveryFailures",
+        "providerAttempts",
+        "totalElapsedMs",
+        "usageCoverage",
+        "knownUsage",
+        "costCoverage",
+        "totalCostMicrousd",
+        "pricing"
+      ],
+      "properties": {
+        "attempted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "correct": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "delivered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ties": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "abstentions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "deliveryFailures": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "unreachable",
+              "client-deadline",
+              "peer-timeout",
+              "server-error",
+              "unusable-response",
+              "rate-limited"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "providerAttempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalElapsedMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "usageCoverage": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "knownUsage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inputTokens",
+            "outputTokens"
+          ],
+          "properties": {
+            "inputTokens": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "outputTokens": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "costCoverage": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalCostMicrousd": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pricing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "currency",
+                "basis"
+              ],
+              "properties": {
+                "currency": {
+                  "const": "USD"
+                },
+                "basis": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "incumbent",
+        "candidate"
+      ],
+      "properties": {
+        "incumbent": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "candidate": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        }
+      }
+    },
+    "transition": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/change"
+        },
+        "model": {
+          "$ref": "#/$defs/change"
+        },
+        "endpoint": {
+          "$ref": "#/$defs/change"
+        }
+      }
+    }
+  }
+}

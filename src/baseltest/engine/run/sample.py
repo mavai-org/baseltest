@@ -81,6 +81,7 @@ def _failed_delivery_record(
     input_index: int,
     duration_ms: int,
     cause: DeliveryCause | None,
+    attempts: int,
 ) -> SampleRecord:
     """The per-sample record of an undelivered response: no content, all skipped."""
     outcomes: list[tuple[str, Outcome]] = []
@@ -93,6 +94,7 @@ def _failed_delivery_record(
         content="",
         passed=False,
         delivery_cause=cause,
+        attempts=attempts,
     )
 
 
@@ -127,7 +129,7 @@ def _failed_delivery_outcome(
         for criterion in contract.criteria
     )
     record = (
-        _failed_delivery_record(contract, input_index, duration_ms, cause)
+        _failed_delivery_record(contract, input_index, duration_ms, cause, attempts)
         if record_samples
         else None
     )
@@ -190,6 +192,7 @@ def _run_one_sample(
     # string response; the token counts land on the sample outcome.
     tokens: int | None = None
     attempts = 1
+    reply = response if isinstance(response, Reply) else None
     if isinstance(response, Reply):
         tokens = response.total_tokens
         attempts = response.attempts
@@ -234,6 +237,10 @@ def _run_one_sample(
             postconditions=tuple(outcomes),
             execution_time_ms=duration_ms,
             content=response,
+            attempts=attempts,
+            input_tokens=reply.input_tokens if reply and attempts == 1 else None,
+            output_tokens=reply.output_tokens if reply and attempts == 1 else None,
+            criterion_passes=tuple((name, e.passed) for name, e in evaluations),
             passed=trial_passed,
             failure_reasons=tuple(failure_reasons),
             undecided=not trial_passed and not any(e.failed for _name, e in evaluations),

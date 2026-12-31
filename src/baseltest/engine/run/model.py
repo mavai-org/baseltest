@@ -327,6 +327,10 @@ class SampleRecord:
     failure_reasons: tuple[tuple[str, str], ...] = ()
     delivery_cause: DeliveryCause | None = None
     undecided: bool = False
+    attempts: int = 1
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    criterion_passes: tuple[tuple[str, bool], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

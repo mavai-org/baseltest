@@ -11,6 +11,7 @@ either. The value model, feasibility, identity, and judgement it composes live
 in sibling modules.
 """
 
+import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -71,7 +72,13 @@ def _run_samples(
     loop stops there rather than spend the service's budget.
     """
     outcomes: list[_SampleOutcome] = []
+    next_start = 0.0
     for ordinal in range(plan.samples):
+        if contract.pacing_ms:
+            remaining = next_start - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
+            next_start = time.monotonic() + contract.pacing_ms / 1000
         outcome = _run_one_sample(contract, ordinal, plan.inputs, record_samples)
         outcomes.append(outcome)
         if on_sample is not None:

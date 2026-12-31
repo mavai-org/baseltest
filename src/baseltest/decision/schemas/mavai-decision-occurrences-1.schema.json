@@ -1,0 +1,281 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mavai-org/mavai-R/schema/mavai-decision-occurrences-1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "baseline",
+    "criterion",
+    "design",
+    "resolvedRevision",
+    "pricing",
+    "rows"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "mavai-decision-occurrences-1"
+    },
+    "baseline": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "criterion": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpusRevision",
+        "occurrences",
+        "policy",
+        "responseFormat",
+        "retention"
+      ],
+      "properties": {
+        "corpusRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deadlineMs",
+            "retry",
+            "pacingMs",
+            "termination",
+            "sampling",
+            "repetitions"
+          ],
+          "properties": {
+            "deadlineMs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "retry": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "attempts",
+                "delayMs"
+              ],
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "delayMs": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "pacingMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "termination": {
+              "const": "fixed-complete"
+            },
+            "sampling": {
+              "const": "each-occurrence"
+            },
+            "repetitions": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "responseFormat": {
+          "const": "mavai-decision-response/1"
+        },
+        "retention": {
+          "const": "outcomes-only"
+        }
+      }
+    },
+    "resolvedRevision": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "pricing": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "currency",
+            "basis"
+          ],
+          "properties": {
+            "currency": {
+              "const": "USD"
+            },
+            "basis": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "occurrence",
+          "repetition",
+          "outcome",
+          "attempts",
+          "elapsedMs",
+          "usage",
+          "costMicrousd"
+        ],
+        "properties": {
+          "occurrence": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+          },
+          "repetition": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "outcome": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "passed"
+                ],
+                "properties": {
+                  "status": {
+                    "const": "selected"
+                  },
+                  "passed": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "passed"
+                ],
+                "properties": {
+                  "status": {
+                    "enum": [
+                      "tie",
+                      "abstained"
+                    ]
+                  },
+                  "passed": {
+                    "const": false
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "passed",
+                  "cause"
+                ],
+                "properties": {
+                  "status": {
+                    "const": "delivery-failed"
+                  },
+                  "passed": {
+                    "const": false
+                  },
+                  "cause": {
+                    "enum": [
+                      "unreachable",
+                      "client-deadline",
+                      "peer-timeout",
+                      "server-error",
+                      "unusable-response",
+                      "rate-limited"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "inputTokens",
+                  "outputTokens"
+                ],
+                "properties": {
+                  "inputTokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "outputTokens": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "costMicrousd": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
