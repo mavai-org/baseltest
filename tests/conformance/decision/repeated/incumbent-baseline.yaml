@@ -1,0 +1,30 @@
+schemaVersion: "mavai-baseline-1"
+serviceContractId: "ticket-routing"
+serviceName: "ticket-router"
+inputsIdentity: "7d7873f923616b9150a3f717d61d4e7462b8e7057deb5cb0df1065c559ff769b"
+covariateProfile:
+  deadline-ms: "100"
+  retry: "{\"attempts\":2,\"delay-ms\":5}"
+  pacing-ms: "0"
+  "mavai:assessment/1": "267256f98e0ed62b8cb5070f1262f3ce31e57b82aaf0dc63760f2ba44d703d40"
+  questions: "bd21a209b632cfb8ef8f9429847d2085d03070b5a806997b9643dfa07e17f590"
+  provider: "fixture-a"
+  model: "router-a-v1"
+  endpoint: "local-a"
+generatedAt: "2026-12-30T12:00:00Z"
+confidenceLevel: 0.95
+execution:
+  samplesPlanned: 4
+  samplesExecuted: 4
+  terminationReason: "COMPLETED"
+criteria:
+  routes-correctly:
+    mode: "inferential"
+    procedure: "REGRESSION"
+    trials: 4
+    successes: 2
+    observedPassRate: 0.5
+    wilsonLowerBound: 0.18240016325464503
+    failureDistribution:
+      - {"condition": "route incorrect", "kind": "evaluated", "count": 2}
+contentFingerprint: "sha256:3a66373acbdc2e87eb3376887f06501c98064b5723a508c94dfc52066b585a49"

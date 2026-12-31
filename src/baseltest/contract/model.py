@@ -622,6 +622,7 @@ class ServiceContract(Generic[RequestT]):
     criteria: tuple[Criterion, ...]
     views: Mapping[str, Callable[[str], object]] = field(default_factory=dict)
     latency: LatencyBar | None = None
+    pacing_ms: int = 0
     uses_bound_operands: bool = field(init=False, repr=False)
 
     def __post_init__(self) -> None:

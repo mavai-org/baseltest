@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "mavai-decision-occurrences-1",
+  "baseline": "sha256:0edb1a92612b10fe11de2863153b08d18b9fbaa5f1b4534b628c21050f960f2a",
+  "criterion": "routes-correctly",
+  "design": {
+    "corpusRevision": "cb5419f3b4d4ebfbc87773c45fe26355b69df8f00f90f1b4e61640b75af6de9a",
+    "occurrences": [
+      "input-1",
+      "input-2",
+      "input-3",
+      "input-4"
+    ],
+    "policy": {
+      "deadlineMs": 100,
+      "retry": {
+        "attempts": 2,
+        "delayMs": 5
+      },
+      "pacingMs": 0,
+      "termination": "fixed-complete",
+      "sampling": "each-occurrence",
+      "repetitions": 1
+    },
+    "responseFormat": "mavai-decision-response/1",
+    "retention": "outcomes-only"
+  },
+  "resolvedRevision": "router-a-v1",
+  "pricing": {
+    "currency": "USD",
+    "basis": "synthetic-v1"
+  },
+  "rows": [
+    {
+      "occurrence": "input-1",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": true
+      },
+      "attempts": 1,
+      "elapsedMs": 10,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-2",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": true
+      },
+      "attempts": 1,
+      "elapsedMs": 11,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-3",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": false
+      },
+      "attempts": 1,
+      "elapsedMs": 12,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-4",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": true
+      },
+      "attempts": 1,
+      "elapsedMs": 13,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    }
+  ]
+}

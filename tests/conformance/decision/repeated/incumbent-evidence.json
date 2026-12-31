@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "mavai-decision-occurrences-1",
+  "baseline": "sha256:3a66373acbdc2e87eb3376887f06501c98064b5723a508c94dfc52066b585a49",
+  "criterion": "routes-correctly",
+  "design": {
+    "corpusRevision": "024d5c323ef172146f6507a6e3dcd5b072877775778d785e7b75904688d18b4f",
+    "occurrences": [
+      "input-1",
+      "input-2"
+    ],
+    "policy": {
+      "deadlineMs": 100,
+      "retry": {
+        "attempts": 2,
+        "delayMs": 5
+      },
+      "pacingMs": 0,
+      "termination": "fixed-complete",
+      "sampling": "each-occurrence",
+      "repetitions": 2
+    },
+    "responseFormat": "mavai-decision-response/1",
+    "retention": "outcomes-only"
+  },
+  "resolvedRevision": "router-a-v1",
+  "pricing": {
+    "currency": "USD",
+    "basis": "synthetic-v1"
+  },
+  "rows": [
+    {
+      "occurrence": "input-1",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": true
+      },
+      "attempts": 1,
+      "elapsedMs": 10,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-1",
+      "repetition": 2,
+      "outcome": {
+        "status": "selected",
+        "passed": true
+      },
+      "attempts": 1,
+      "elapsedMs": 10,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-2",
+      "repetition": 1,
+      "outcome": {
+        "status": "selected",
+        "passed": false
+      },
+      "attempts": 1,
+      "elapsedMs": 11,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    },
+    {
+      "occurrence": "input-2",
+      "repetition": 2,
+      "outcome": {
+        "status": "selected",
+        "passed": false
+      },
+      "attempts": 1,
+      "elapsedMs": 11,
+      "usage": {
+        "inputTokens": 20,
+        "outputTokens": 3
+      },
+      "costMicrousd": 23
+    }
+  ]
+}

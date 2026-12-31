@@ -187,6 +187,9 @@ def instantiate(
         criteria=criteria,
         views=views,
         latency=latency_bar,
+        pacing_ms=int(service_provenance.get("pacing-ms", 0))
+        if service_provenance.get("serviceType") == "decision-model"
+        else 0,
     )
     plan = RunPlan(
         samples=sizing.samples,

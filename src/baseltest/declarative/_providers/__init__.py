@@ -221,19 +221,6 @@ def build_invoker(
             "service configuration or set the environment default"
         )
     headers = provider.headers(_api_key(provider))
-    # Seconds at the socket, milliseconds in the authoring surface and the
-    # artefact: the family states durations in whole milliseconds, and this
-    # is the one place that has to speak the transport's unit.
-    deadline = parameters.deadline_ms / 1000
-
-    def deadline_elapsed() -> FailedAttempt:
-        return FailedAttempt(
-            ServiceDeliveryError(
-                f"service did not answer within the {parameters.deadline_ms}ms deadline",
-                DeliveryCause.CLIENT_DEADLINE,
-            ),
-            retryable=True,
-        )
 
     def attempt(user_input: Any) -> str | Reply:
         """One request and the reading of its answer."""
@@ -243,84 +230,8 @@ def build_invoker(
             headers=headers,
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(request, timeout=deadline) as response:  # noqa: S310
-                payload = json.loads(response.read().decode("utf-8"))
-        except TimeoutError:
-            # The deadline this framework set, elapsed. A socket timeout
-            # reaches here rather than through URLError when it strikes on
-            # the read — which is the shape observed in the field, a peer
-            # that accepts the request and then never answers. Stating the
-            # deadline is what separates "we stopped waiting" from "the
-            # service is unreachable": both are failed deliveries, and only
-            # one of them is a statement about the service.
-            raise deadline_elapsed() from None
-        except urllib.error.HTTPError as error:
-            try:
-                detail = error.read().decode("utf-8", "replace")[:2000]
-            except OSError:
-                detail = ""
-            asked_wait = retry_after_ms(error.headers.get("Retry-After") if error.headers else None)
-            said = f" — {detail[:200]}" if detail else ""
-            if error.code == _TOO_MANY_REQUESTS:
-                # The peer is rate limiting: a failed delivery for every
-                # service, retried if a policy says so and a failed sample
-                # otherwise. Pacing is the remedy, and the cause says so.
-                raise FailedAttempt(
-                    ServiceDeliveryError(
-                        f"service was rate limited: {provider.name} answered "
-                        f"HTTP {error.code} at {endpoint}{said}",
-                        DeliveryCause.RATE_LIMITED,
-                        status=error.code,
-                    ),
-                    retryable=True,
-                    retry_after_ms=asked_wait,
-                ) from None
-            if error.code >= 500:
-                # The service answered that it is failing: a failed
-                # delivery, counted as a failed sample with its cause. A 504
-                # is the peer stating that *it* timed out waiting on
-                # something further upstream — a different fact from our own
-                # deadline elapsing, and stated as one.
-                raise FailedAttempt(
-                    ServiceDeliveryError(
-                        f"service failed to deliver: {provider.name} answered "
-                        f"HTTP {error.code} at {endpoint}{said}",
-                        DeliveryCause.PEER_TIMEOUT
-                        if error.code == _GATEWAY_TIMEOUT
-                        else DeliveryCause.SERVER_ERROR,
-                        status=error.code,
-                    ),
-                    retryable=True,
-                    retry_after_ms=asked_wait,
-                ) from None
-            raise ProviderResponseError(
-                provider.name, error.code, detail, parameters.service
-            ) from None
-        except urllib.error.URLError as error:
-            # No response at all — DNS, refused connection: the service is
-            # unreachable, which is a failed delivery too. A deadline that
-            # strikes while connecting arrives here wrapped, and is the same
-            # fact as the branch above: this framework stopped waiting.
-            if isinstance(error.reason, TimeoutError):
-                raise deadline_elapsed() from None
-            raise FailedAttempt(
-                ServiceDeliveryError(
-                    f"service unreachable at {endpoint}: {error.reason}",
-                    DeliveryCause.UNREACHABLE,
-                ),
-                # A host that does not resolve will not resolve on the next
-                # attempt either; a refused connection may be accepted.
-                retryable=not isinstance(error.reason, socket.gaierror),
-            ) from None
-        except OSError as error:
-            # The connection broke while the answer was being read.
-            raise FailedAttempt(
-                ServiceDeliveryError(
-                    f"service unreachable at {endpoint}: {error}", DeliveryCause.UNREACHABLE
-                ),
-                retryable=True,
-            ) from None
+        raw = read_http(request, parameters.deadline_ms, provider.name, parameters.service)
+        payload = json.loads(raw.decode("utf-8"))
         # A 2xx body that does not match the vendor's shape is still a
         # *delivered* response — the boundary is: provider rejection →
         # abort; delivered-but-odd response → counted failed sample with
@@ -368,3 +279,101 @@ def build_invoker(
         return Reply(text=content, attempts=attempts)
 
     return invoke
+
+
+def read_http(
+    request: urllib.request.Request, deadline_ms: int, provider_name: str, service: str
+) -> bytes:
+    """Send one request under the shared delivery and retry policy."""
+    endpoint = request.full_url
+    # Seconds at the socket, milliseconds in the authoring surface and the
+    # artefact: the family states durations in whole milliseconds, and this
+    # is the one place that has to speak the transport's unit.
+    deadline = deadline_ms / 1000
+
+    def deadline_elapsed() -> FailedAttempt:
+        return FailedAttempt(
+            ServiceDeliveryError(
+                f"service did not answer within the {deadline_ms}ms deadline",
+                DeliveryCause.CLIENT_DEADLINE,
+            ),
+            retryable=True,
+        )
+
+    try:
+        with urllib.request.urlopen(request, timeout=deadline) as response:  # noqa: S310
+            payload: bytes = response.read()
+            return payload
+    except TimeoutError:
+        # The deadline this framework set, elapsed. A socket timeout
+        # reaches here rather than through URLError when it strikes on
+        # the read — which is the shape observed in the field, a peer
+        # that accepts the request and then never answers. Stating the
+        # deadline is what separates "we stopped waiting" from "the
+        # service is unreachable": both are failed deliveries, and only
+        # one of them is a statement about the service.
+        raise deadline_elapsed() from None
+    except urllib.error.HTTPError as error:
+        try:
+            detail = error.read().decode("utf-8", "replace")[:2000]
+        except OSError:
+            detail = ""
+        asked_wait = retry_after_ms(error.headers.get("Retry-After") if error.headers else None)
+        said = f" — {detail[:200]}" if detail else ""
+        if error.code == _TOO_MANY_REQUESTS:
+            # The peer is rate limiting: a failed delivery for every
+            # service, retried if a policy says so and a failed sample
+            # otherwise. Pacing is the remedy, and the cause says so.
+            raise FailedAttempt(
+                ServiceDeliveryError(
+                    f"service was rate limited: {provider_name} answered "
+                    f"HTTP {error.code} at {endpoint}{said}",
+                    DeliveryCause.RATE_LIMITED,
+                    status=error.code,
+                ),
+                retryable=True,
+                retry_after_ms=asked_wait,
+            ) from None
+        if error.code >= 500:
+            # The service answered that it is failing: a failed
+            # delivery, counted as a failed sample with its cause. A 504
+            # is the peer stating that *it* timed out waiting on
+            # something further upstream — a different fact from our own
+            # deadline elapsing, and stated as one.
+            raise FailedAttempt(
+                ServiceDeliveryError(
+                    f"service failed to deliver: {provider_name} answered "
+                    f"HTTP {error.code} at {endpoint}{said}",
+                    DeliveryCause.PEER_TIMEOUT
+                    if error.code == _GATEWAY_TIMEOUT
+                    else DeliveryCause.SERVER_ERROR,
+                    status=error.code,
+                ),
+                retryable=True,
+                retry_after_ms=asked_wait,
+            ) from None
+        raise ProviderResponseError(provider_name, error.code, detail, service) from None
+    except urllib.error.URLError as error:
+        # No response at all — DNS, refused connection: the service is
+        # unreachable, which is a failed delivery too. A deadline that
+        # strikes while connecting arrives here wrapped, and is the same
+        # fact as the branch above: this framework stopped waiting.
+        if isinstance(error.reason, TimeoutError):
+            raise deadline_elapsed() from None
+        raise FailedAttempt(
+            ServiceDeliveryError(
+                f"service unreachable at {endpoint}: {error.reason}",
+                DeliveryCause.UNREACHABLE,
+            ),
+            # A host that does not resolve will not resolve on the next
+            # attempt either; a refused connection may be accepted.
+            retryable=not isinstance(error.reason, socket.gaierror),
+        ) from None
+    except OSError as error:
+        # The connection broke while the answer was being read.
+        raise FailedAttempt(
+            ServiceDeliveryError(
+                f"service unreachable at {endpoint}: {error}", DeliveryCause.UNREACHABLE
+            ),
+            retryable=True,
+        ) from None

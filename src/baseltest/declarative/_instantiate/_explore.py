@@ -133,6 +133,9 @@ def instantiate_explore(
         contract = ServiceContract(
             contract_id=declaration.contract,
             invoke=_splat_tuple_invoke(per_sample),
+            pacing_ms=int(definition.type.provenance(parameters)["pacing-ms"])
+            if definition.type.name == "decision-model"
+            else 0,
             criteria=criteria,
             views=views,
         )

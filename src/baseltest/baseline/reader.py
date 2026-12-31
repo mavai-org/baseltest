@@ -98,6 +98,12 @@ def read_baseline(path: Path) -> StoredBaseline:
             schema generation, malformed emission).
         OSError: The file cannot be read.
     """
+    data = load_baseline_document(path)
+    return _stored_baseline(path, data)
+
+
+def load_baseline_document(path: Path) -> dict[str, Any]:
+    """Read one snapshot and verify the fingerprint of those exact bytes."""
     text = path.read_bytes().decode("utf-8")
     try:
         data = YAML(typ="safe").load(text)
@@ -115,6 +121,10 @@ def read_baseline(path: Path) -> StoredBaseline:
             "`basel measure` against this contract to regenerate it."
         )
     _verify_fingerprint(path, text, data)
+    return data
+
+
+def _stored_baseline(path: Path, data: dict[str, Any]) -> StoredBaseline:
     criteria: dict[str, StoredCriterion] = {}
     for name, body in data.get("criteria", {}).items():
         criteria[name] = StoredCriterion(

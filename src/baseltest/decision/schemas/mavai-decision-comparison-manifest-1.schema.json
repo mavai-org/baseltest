@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mavai-org/mavai-R/schema/mavai-decision-comparison-manifest-1.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "incumbentBaseline",
+    "criterion",
+    "identity",
+    "design",
+    "incumbent",
+    "candidate"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "mavai-decision-comparison-manifest-1"
+    },
+    "incumbentBaseline": {
+      "type": "string",
+      "pattern": "^sha256:[a-f0-9]{64}$"
+    },
+    "criterion": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "serviceContractId",
+        "serviceName",
+        "inputsIdentity",
+        "covariateProfile"
+      ],
+      "properties": {
+        "serviceContractId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "serviceName": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "inputsIdentity": {
+          "type": "string",
+          "minLength": 1
+        },
+        "covariateProfile": {
+          "type": "object",
+          "required": [
+            "mavai:assessment/1",
+            "questions"
+          ],
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "properties": {
+            "questions": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "mavai:assessment/1": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corpusRevision",
+        "occurrences",
+        "policy",
+        "responseFormat",
+        "retention"
+      ],
+      "properties": {
+        "corpusRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "deadlineMs",
+            "retry",
+            "pacingMs",
+            "termination",
+            "sampling",
+            "repetitions"
+          ],
+          "properties": {
+            "deadlineMs": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "retry": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "attempts",
+                "delayMs"
+              ],
+              "properties": {
+                "attempts": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "delayMs": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "pacingMs": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "termination": {
+              "const": "fixed-complete"
+            },
+            "sampling": {
+              "const": "each-occurrence"
+            },
+            "repetitions": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        },
+        "responseFormat": {
+          "const": "mavai-decision-response/1"
+        },
+        "retention": {
+          "const": "outcomes-only"
+        }
+      }
+    },
+    "incumbent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "endpoint"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "endpoint"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        },
+        "endpoint": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$"
+        }
+      }
+    }
+  }
+}
