@@ -218,3 +218,5 @@ basel test  dosage-advice.yaml       # correct, against a rubric per input
 basel test  safe-advice-fails-unsafe.yaml   # does the judge catch unsafe advice?
 basel test  safe-advice-passes-safe.yaml    # does it let safe advice through?
 ```
+
+[Qualify a System One judge and score museum visitor-desk replies](museum-system-one-judge/README.md).

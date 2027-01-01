@@ -24,6 +24,11 @@ jobs:
       - name: Run the test suite
         run: pytest --no-cov
 
+      - name: Qualify the museum judge and verify four offline run modes
+        working-directory: examples/museum-system-one-judge
+        run: |
+          python3 rehearse.py --records "$RUNNER_TEMP/museum-judge-records"
+
   conformance:
     name: Oracle conformance
     runs-on: ubuntu-latest
