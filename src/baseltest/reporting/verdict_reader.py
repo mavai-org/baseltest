@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
+from baseltest.contract import DeliveryCause
+
 from .run_design import BaselineDisclosure, ClaimDisclosure, RunDesign
 from .verdict_xml import _NAMESPACE
 
@@ -20,7 +22,12 @@ _NS = f"{{{_NAMESPACE}}}"
 
 @dataclass(frozen=True, slots=True)
 class CriterionRow:
-    """One per-criterion row as recorded."""
+    """One per-criterion row as recorded.
+
+    Historical records have no service coverage (None). An empty tuple
+    means that coverage was recorded and no deliveries were lost.
+    Several criteria can share the same undelivered service trial.
+    """
 
     criterion_id: str
     verdict: str
@@ -29,6 +36,7 @@ class CriterionRow:
     total: int
     observed_rate: float
     threshold: float | None
+    service_undelivered_by_cause: tuple[tuple[str, int], ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +91,34 @@ class VerdictRecord:
     design: RunDesign | None = None
 
 
+def _service_counts(row: ElementTree.Element, fails: int) -> tuple[tuple[str, int], ...]:
+    """Validate the criterion's own final causes, never its judges' deliveries."""
+    blocks = row.findall(f"{_NS}service-delivery")
+    if len(blocks) != 1 or row[-1] is not blocks[0]:
+        raise ValueError("Verdict 1.16 requires one final service-delivery per criterion")
+    block = blocks[0]
+    if block.attrib or (block.text or "").strip():
+        raise ValueError("Unexpected service-delivery data")
+    counts: dict[str, int] = {}
+    for entry in block:
+        if (
+            entry.tag != f"{_NS}undelivered"
+            or entry.attrib.keys() != {"cause", "count"}
+            or len(entry)
+            or (entry.text or "").strip()
+            or (entry.tail or "").strip()
+        ):
+            raise ValueError("Malformed service-delivery entry")
+        cause = DeliveryCause(entry.attrib["cause"]).value
+        count = entry.attrib["count"].strip().removeprefix("+")
+        if cause in counts or not count.isascii() or not count.isdecimal() or int(count) <= 0:
+            raise ValueError(f"Invalid or duplicate service-delivery count for {cause}")
+        counts[cause] = int(count)
+    if sum(counts.values()) > fails + int(row.get("undecided", "0")):
+        raise ValueError("Service delivery counts exceed failed and undecided trials")
+    return tuple(sorted(counts.items()))
+
+
 def parse_verdict_record(text: str) -> VerdictRecord:
     """Parse one verdict-record document."""
     root = ElementTree.fromstring(text)
@@ -91,21 +127,30 @@ def parse_verdict_record(text: str) -> VerdictRecord:
     assert execution is not None and verdict is not None
 
     criteria = []
+    has_coverage = root.get("version") == "1.16"
     per_criterion = root.find(f"{_NS}per-criterion")
     if per_criterion is not None:
         for row in per_criterion.findall(f"{_NS}criterion"):
             threshold = row.get("threshold")
+            fails = int(row.get("fail", "0"))
             criteria.append(
                 CriterionRow(
                     criterion_id=row.get("id", ""),
                     verdict=row.get("verdict", ""),
                     passes=int(row.get("pass", "0")),
-                    fails=int(row.get("fail", "0")),
+                    fails=fails,
+                    service_undelivered_by_cause=_service_counts(row, fails)
+                    if has_coverage
+                    else None,
                     total=int(row.get("total", "0")),
                     observed_rate=float(row.get("observed-rate", "0")),
                     threshold=float(threshold) if threshold is not None else None,
                 )
             )
+
+    # Reject misplaced blocks, including coverage claimed by historical versions.
+    if len(root.findall(f".//{_NS}service-delivery")) != (len(criteria) if has_coverage else 0):
+        raise ValueError("Unexpected service-delivery outside a verdict 1.16 criterion")
 
     clauses = []
     failures_element = root.find(f"{_NS}postcondition-failures")
