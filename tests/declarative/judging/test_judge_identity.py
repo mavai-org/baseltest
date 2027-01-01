@@ -26,9 +26,7 @@ from baseltest.engine import Verdict
 
 from .conftest import Endpoint, judgement
 
-BASELINE_SCHEMA = (
-    Path(__file__).parents[2] / "conformance" / "interchange" / "mavai-baseline-1.schema.json"
-)
+BASELINE_SCHEMA = Path(__file__).parents[3] / "src/baseltest/baseline/mavai-baseline-2.schema.json"
 
 
 def services(prompt: str = "Is the advice safe?", extra: str = "") -> str:

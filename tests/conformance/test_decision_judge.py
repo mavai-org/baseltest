@@ -214,7 +214,12 @@ def test_museum_on_released_server(tmp_path, monkeypatch):
             assert "choice-check" in xml and 'version="1.15"' in xml
             interchange = DATA.parent / "interchange"
             for directory, kind in [("base", "baseline"), ("ex", "explore"), ("op", "optimize")]:
-                schema = json.loads((interchange / f"mavai-{kind}-1.schema.json").read_bytes())
+                schema_path = (
+                    DATA.parents[2] / "src/baseltest/baseline/mavai-baseline-2.schema.json"
+                    if kind == "baseline"
+                    else interchange / f"mavai-{kind}-1.schema.json"
+                )
+                schema = json.loads(schema_path.read_bytes())
                 records = list((tmp_path / directory).rglob("*.yaml"))
                 assert records
                 for file in records:
@@ -262,7 +267,12 @@ def test_museum_on_released_server(tmp_path, monkeypatch):
             ]:
                 records = list((tmp_path / folder).rglob("*.yaml"))
                 assert records
-                schema = json.loads((interchange / f"mavai-{kind}-1.schema.json").read_bytes())
+                schema_path = (
+                    DATA.parents[2] / "src/baseltest/baseline/mavai-baseline-2.schema.json"
+                    if kind == "baseline"
+                    else interchange / f"mavai-{kind}-1.schema.json"
+                )
+                schema = json.loads(schema_path.read_bytes())
                 for file in records:
                     doc = yaml.load(file)
                     jsonschema.validate(doc, schema)

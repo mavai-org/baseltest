@@ -13,7 +13,7 @@ from baseltest.baseline import BaselineResolution, StoredBaseline, resolve_basel
 from baseltest.engine import inputs_fingerprint
 from baseltest.statistics import alpha_from_confidence, check_feasibility
 
-from .._instantiate._assessment import assessment_profile
+from .._instantiate._assessment import assessment_profile, judge_bindings
 from .._instantiate._judges import decision_bindings
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._services import ServiceDefinition
@@ -51,13 +51,15 @@ def resolve_contract_baseline(
     # pseudo-covariate, and `taskFormat` leaves the comparison entirely —
     # a contract-format identifier does not change the distribution being
     # measured, so it is provenance (area rule 7).
+    profile = assessment_profile(declaration, services, service_provenance)
     return resolve_baseline(
         baseline_dir,
         declaration.contract,
         declaration.service,
         inputs_fingerprint(declaration.inputs),
-        assessment_profile(declaration, services, service_provenance),
+        profile,
         decision_bindings(declaration, services),
+        judge_bindings=judge_bindings(declaration, profile),
     )
 
 

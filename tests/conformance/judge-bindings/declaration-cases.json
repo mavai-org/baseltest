@@ -1,0 +1,8 @@
+[
+  {"name":"criterion-before-sparse","enumerable":true,"assessmentProven":true,"occurrences":[{"criterion":["deterministic","optional:safety"],"sparse":["required:clarity"]},{"criterion":["deterministic","optional:safety"],"sparse":[]}],"expect":[[1,"safety",true],[2,"clarity",false]]},
+  {"name":"applicability-without-proof","enumerable":true,"assessmentProven":false,"occurrences":[{"criterion":["required:safety"],"sparse":["required:clarity"]},{"criterion":["required:safety"],"sparse":[]}],"expect":"unproved-applicability"},
+  {"name":"instrument-varies","enumerable":true,"assessmentProven":true,"occurrences":[{"criterion":["required:safety"]},{"criterion":["required:clarity"]}],"expect":"heterogeneous-site"},
+  {"name":"optionality-varies","enumerable":true,"assessmentProven":true,"occurrences":[{"criterion":["required:safety"]},{"criterion":["optional:safety"]}],"expect":"heterogeneous-site"},
+  {"name":"skipped-and-repeated","enumerable":true,"assessmentProven":false,"occurrences":[{"criterion":["required:safety","deterministic","optional:safety"],"observedCalls":[0]}],"expect":[[0,"safety",false],[2,"safety",true]]},
+  {"name":"opaque-provider","enumerable":false,"occurrences":[],"expect":"unresolved-declaration"}
+]

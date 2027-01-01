@@ -514,7 +514,7 @@ class LatencyBaseline:
             denominator of the baseline's passing rate.
     """
 
-    sorted_latencies_ms: tuple[int, ...]
+    sorted_latencies_ms: tuple[float, ...]
     samples: int
 
     def __post_init__(self) -> None:

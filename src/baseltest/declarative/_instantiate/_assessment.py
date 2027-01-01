@@ -7,6 +7,7 @@ from decimal import Decimal
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
 
+from baseltest.baseline._bindings import COMPONENT
 from baseltest.engine.run.identity import ASSESSMENT_COVARIATE, canonical_input
 
 from .._errors import ContractConfigurationError
@@ -124,3 +125,44 @@ def assessment_profile(
     if fingerprint is not None:
         profile[ASSESSMENT_COVARIATE] = fingerprint
     return profile
+
+
+def judge_bindings(declaration: ContractDeclaration, profile: Mapping[str, str]) -> dict[str, Any]:
+    """Enumerate effective slots, including deterministic offsets and skipped forms."""
+    extras = {index: forms for index, _, forms in declaration.expected_pairs}
+    sites = []
+    version = {"version": COMPONENT}
+    if not declaration.inputs:
+        return {**version, "ineligibleReason": "unresolved-declaration"}
+    for criterion in sorted(declaration.criteria, key=lambda c: c.name):
+        by_slot: dict[int, list[tuple[str, bool]]] = {}
+        for index in range(len(declaration.inputs)):
+            for slot, form in enumerate(criterion.forms + extras.get(index, ())):
+                check = form.variants[index] if form.variants else form
+                if check.form is Form.JUDGE:
+                    by_slot.setdefault(slot, []).append((str(check.argument), check.optional))
+        for slot, assignments in sorted(by_slot.items()):
+            if len(set(assignments)) != 1:
+                return {**version, "ineligibleReason": "heterogeneous-site"}
+            if len(assignments) != len(declaration.inputs) and not profile.get(
+                ASSESSMENT_COVARIATE
+            ):
+                return {**version, "ineligibleReason": "unproved-applicability"}
+            name, optional = assignments[0]
+            fingerprint = profile.get("judge:" + name)
+            if not fingerprint:
+                return {**version, "ineligibleReason": "unresolved-declaration"}
+            sites.append(
+                dict(
+                    criterion=criterion.name,
+                    slot=slot,
+                    optional=optional,
+                    judge=name,
+                    fingerprint=fingerprint,
+                )
+            )
+    if {"judge:" + str(s["judge"]) for s in sites} != {
+        k for k in profile if k.startswith("judge:")
+    }:
+        return {**version, "ineligibleReason": "unresolved-declaration"}
+    return {**version, "sites": sites}

@@ -287,6 +287,7 @@ def test_distinct_assessments_and_historical_records_remain_discoverable(tmp_pat
                 rec.service_name,
                 rec.inputs_identity,
                 rec.covariate_profile,
+                judge_bindings=rec.judge_bindings,
             ).baseline
             == rec
         )
@@ -333,7 +334,13 @@ def test_external_bound_baseline(baseline: Path, tmp_path: Path) -> None:
         resolution = resolve_contract_baseline(
             loaded.declaration, loaded.services, records, loaded.registry
         )
-        if same:
+        if YAML_READER.load(baseline)["schemaVersion"] == "mavai-baseline-1":
+            # Historical evidence is readable but has no complete assignment proof.
+            from baseltest.baseline import read_baseline
+
+            assert read_baseline(baseline).criteria["expected-passages"].trials == 2
+            assert not resolution.matched and "remeasure" in resolution.reason
+        elif same:
             assert resolution.baseline is not None, resolution.reason
             assert resolution.baseline.criteria["expected-passages"].successes == 1
             assert resolution.baseline.criteria["expected-passages"].trials == 2

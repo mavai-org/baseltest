@@ -89,7 +89,7 @@ def resolve_test_sizing(
     resolution = resolve_contract_baseline(declaration, services, baseline_dir, registry)
     baseline = resolution.baseline
     if baseline is None:
-        if tolerate_flags:
+        if tolerate_flags or baseline_dir.is_file():
             detail = f" ({resolution.reason})" if resolution.reason else ""
             raise SizingRefusalError(
                 f"no matching baseline to size against{detail} — run `basel measure` "

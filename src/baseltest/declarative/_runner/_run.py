@@ -40,6 +40,7 @@ from .._instantiate import (
     instantiate,
     judge_disclosure,
 )
+from .._instantiate._assessment import judge_bindings
 from .._instantiate._judges import decision_bindings
 from .._parser import FORMAT_IDENTIFIER
 from .._parser._model import JudgedExchange
@@ -217,6 +218,7 @@ def run(
             decision_judges=decision_bindings(declaration, services),
             views=descriptive_view_fingerprints(declaration, registry),
         )
+        record = replace(record, judge_bindings=judge_bindings(declaration, service_provenance))
         baseline_path = str(write_baseline(record, Path(baseline_dir)))
 
     if emit:

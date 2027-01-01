@@ -69,6 +69,7 @@ from baseltest.engine.naming import bounded_excerpt, bounded_key
 from baseltest.engine.run.choice_evidence import flow, token_rows
 from baseltest.observation import input_lines
 
+from ._bindings import VERSION
 from .record import BaselineRecord, CriterionCharacterisation, CriterionMode
 
 SCHEMA_VERSION = "mavai-baseline-1"
@@ -207,7 +208,7 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
 def render_baseline(record: BaselineRecord) -> str:
     """Serialise a record to the artefact schema, deterministically."""
     lines = [
-        f"schemaVersion: {quote(SCHEMA_VERSION)}",
+        f"schemaVersion: {quote(VERSION if record.judge_bindings is not None else SCHEMA_VERSION)}",
         f"serviceContractId: {quote(record.service_contract_id)}",
         f"serviceName: {quote(record.service_name)}",
         f"generatedAt: {quote(record.generated_at.isoformat())}",
@@ -231,6 +232,8 @@ def render_baseline(record: BaselineRecord) -> str:
         ]
     )
     checks = [check for c in record.criteria.values() for check in c.choice_checks]
+    if record.judge_bindings is not None:
+        lines.append("judgeBindings: " + flow(record.judge_bindings))
     if record.decision_judges:
         lines.append("decisionJudgeIdentity: " + flow(record.decision_judges))
     if checks:
@@ -310,8 +313,11 @@ def write_baseline(record: BaselineRecord, directory: Path) -> Path:
         record.service_name,
         record.inputs_identity,
         dict(record.covariate_profile),
+        record.judge_bindings,
     )
-    digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+    # Preserve the existing collision suffix for historical measurements.
+    digest_input = identity if record.judge_bindings is not None else identity[:-1]
+    digest = hashlib.sha256(json.dumps(digest_input, sort_keys=True).encode()).hexdigest()
     with tempfile.TemporaryDirectory(dir=directory) as staging:
         temporary = Path(staging) / "record.tmp"
         temporary.write_bytes(render_baseline(record).encode("utf-8"))
@@ -325,6 +331,7 @@ def write_baseline(record: BaselineRecord, directory: Path) -> Path:
                     previous.service_name,
                     previous.inputs_identity,
                     previous.covariate_profile,
+                    previous.judge_bindings,
                 ) != identity:
                     continue
                 os.replace(temporary, candidate)

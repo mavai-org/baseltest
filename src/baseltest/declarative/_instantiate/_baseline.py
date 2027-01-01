@@ -21,9 +21,11 @@ from baseltest.baseline import (
 from baseltest.contract import BaselineCount, Criterion, Postcondition, ThresholdProvenance
 from baseltest.engine import inputs_fingerprint
 
+from .._errors import ContractConfigurationError
 from .._judging import Judge
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._registry import Registry
+from ._assessment import judge_bindings
 from ._judges import NO_JUDGES, changed_judges
 from ._postconditions import _build_criterion
 
@@ -61,14 +63,18 @@ def _resolve_matching_baseline(
     # pseudo-covariate, and `taskFormat` leaves the comparison entirely —
     # a contract-format identifier does not change the distribution being
     # measured, so it is provenance (area rule 7).
-    return resolve_baseline(
+    resolution = resolve_baseline(
         baseline_dir,
         declaration.contract,
         declaration.service,
         inputs_fingerprint(declaration.inputs),
         dict(service_provenance),
         decision_judges,
+        judge_bindings=judge_bindings(declaration, service_provenance),
     )
+    if baseline_dir.is_file() and not resolution.matched:
+        raise ContractConfigurationError(resolution.reason or "baseline unavailable")
+    return resolution
 
 
 def _baseline_evidence(

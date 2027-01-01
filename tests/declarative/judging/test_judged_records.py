@@ -448,9 +448,9 @@ class TestTheBaselineRecordsThreeCounts:
         project.run(COMPLIANCE, mode="measure")
 
         schema = json.loads(
-            (CONFORMANCE / "interchange" / "mavai-baseline-1.schema.json").read_text(
-                encoding="utf-8"
-            )
+            (
+                CONFORMANCE.parents[1] / "src/baseltest/baseline/mavai-baseline-2.schema.json"
+            ).read_text(encoding="utf-8")
         )
         jsonschema.Draft202012Validator(schema).validate(project.baseline())
 

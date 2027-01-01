@@ -184,6 +184,7 @@ class BaselineRecord:
     subject_tokens: int = 0
     elapsed_ms: int = 0
     decision_judges: dict[str, dict[str, str]] = field(default_factory=dict)
+    judge_bindings: dict[str, object] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "views", MappingProxyType(dict(self.views)))
