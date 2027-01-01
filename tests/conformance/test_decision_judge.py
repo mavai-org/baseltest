@@ -515,8 +515,11 @@ def test_population_and_empirical_reuse(tmp_path, monkeypatch):
     with pytest.raises(ContractConfigurationError, match="nothing to test"):
         execute("test", 10)
     assert len(calls) == count
+    baseline_dir = tmp_path / "base"
+    previous = set(baseline_dir.glob("*.yaml"))
     execute(samples=1)
-    edited = YAML(typ="safe").load(next((tmp_path / "base").rglob("*.yaml")))
+    (new_baseline,) = set(baseline_dir.glob("*.yaml")) - previous
+    edited = YAML(typ="safe").load(new_baseline)
     assert (
         edited["inputsIdentity"] == oracle("assessment")["editedFirstReference"]["inputsIdentity"]
     )
