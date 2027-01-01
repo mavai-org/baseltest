@@ -9,6 +9,7 @@ from types import MappingProxyType
 from baseltest.contract import DeliveryCause, FailureAxis, PostconditionStanding
 from baseltest.engine import LatencyBlock, RunResult, latency_block
 from baseltest.engine.naming import bounded_excerpt
+from baseltest.engine.run.choice_evidence import ChoiceCheck
 from baseltest.statistics import DEFAULT_CONFIDENCE_LEVEL, wilson_lower_bound
 
 
@@ -108,6 +109,8 @@ class CriterionCharacterisation:
 
     occurrence_failures: Mapping[tuple[str, int], int] = field(default_factory=dict)
 
+    choice_checks: tuple[ChoiceCheck, ...] = ()
+
     def __post_init__(self) -> None:
         object.__setattr__(
             self, "failure_distribution", MappingProxyType(dict(self.failure_distribution))
@@ -178,6 +181,9 @@ class BaselineRecord:
     inputs: tuple[str, ...] = ()
     latency: LatencyBlock | None = None
     views: Mapping[str, str] = field(default_factory=dict)
+    subject_tokens: int = 0
+    elapsed_ms: int = 0
+    decision_judges: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "views", MappingProxyType(dict(self.views)))
@@ -190,6 +196,7 @@ class BaselineRecord:
         factor_record: Mapping[str, str] | None = None,
         views: Mapping[str, str] | None = None,
         confidence_level: float = DEFAULT_CONFIDENCE_LEVEL,
+        decision_judges: dict[str, dict[str, str]] | None = None,
     ) -> "BaselineRecord":
         """Build a record from a completed run.
 
@@ -229,6 +236,9 @@ class BaselineRecord:
                 delivery_causes=dict(tally.delivery_causes),
                 judgement=judgement,
                 standings=criterion_result.standings,
+                choice_checks=tuple(
+                    check for j in criterion_result.judges for check in j.choice_checks
+                ),
                 optional_slack=slack.declared if slack is not None else None,
                 # A zero-failures criterion is observational: it states its
                 # counts and no rate, bound or procedure (§1.4.5).
@@ -263,6 +273,9 @@ class BaselineRecord:
             samples_executed=executed,
             criteria=criteria,
             covariate_profile=dict(covariate_profile or {}),
+            subject_tokens=result.total_tokens,
+            decision_judges=decision_judges or {},
+            elapsed_ms=round((result.finished_at - result.started_at).total_seconds() * 1000),
             factor_record=dict(factor_record or {}),
             inputs=tuple(bounded_excerpt(str(v)) for v in result.plan.inputs),
             latency=latency_block(result.samples),

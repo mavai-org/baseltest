@@ -15,6 +15,7 @@ from typing import Any
 from baseltest.contract import DeliveryCause, Reply, ServiceDeliveryError
 
 from .._errors import ContractConfigurationError
+from .._judging import JudgeDefectError
 from .._providers import read_http
 from .._providers._retry import FailedAttempt, call_with_retry
 from .._types import ServiceTypeContract
@@ -99,15 +100,20 @@ def _profile(config: dict[str, Any]) -> dict[str, str]:
     }
 
 
-def _deployment(config: dict[str, Any]) -> tuple[str, str, set[str]]:
+def _deployment(
+    config: dict[str, Any], *, allow_unresolved: bool = False
+) -> tuple[str, str, set[str]]:
     """Resolve only the explicitly configured provider's public deployment and URL."""
     try:
         profiles = json.loads(os.environ.get("BASELTEST_SYSTEM_ONE_PROFILES", "{}"))
         entry = profiles[config["provider"]]
-        name, endpoint = entry["deployment"], entry["url"]
+        name, endpoint = entry.get("deployment", ""), entry["url"]
         if not (
             isinstance(name, str)
-            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", name)
+            and (
+                (allow_unresolved and not name)
+                or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", name)
+            )
             and _text(endpoint)
         ):
             raise ValueError
@@ -138,11 +144,31 @@ def _prob(value: Any) -> bool:
     return type(value) in (int, Decimal) and 0 <= value <= 1
 
 
-def _choice(raw: bytes, model: str, name: str, labels: dict[str, str]) -> Reply:
+def _choice(
+    raw: bytes,
+    model: str,
+    name: str,
+    labels: dict[str, str],
+    *,
+    judge: str | None = None,
+    revision: str | None = None,
+    provider: str = "",
+) -> Reply:
     def reject(_: str) -> None:
         raise ValueError("non-finite JSON number")
 
     body = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique, parse_constant=reject)
+    if (
+        judge
+        and isinstance(body, dict)
+        and (
+            ("model" in body and body["model"] != model)
+            or (revision is not None and "revision" in body and body["revision"] != revision)
+        )
+    ):
+        raise JudgeDefectError(
+            judge, provider, 200, "returned model identity differs from the judge deployment"
+        )
     if body["model"] != model or set(body["answers"]) != {name}:
         raise ValueError("unexpected model revision or question")
     usage = body["usage"]
@@ -183,29 +209,47 @@ def _choice(raw: bytes, model: str, name: str, labels: dict[str, str]) -> Reply:
     return Reply(text=text, input_tokens=counts[0], output_tokens=counts[1])
 
 
-def _invoker(config: dict[str, Any]) -> Callable[[str], Reply]:
-    _, url, _ = _deployment(config)
+def _invoker(
+    config: dict[str, Any], *, judge: str | None = None, revision: str | None = None
+) -> Callable[[str], Reply]:
+    _, url, _ = _deployment(config, allow_unresolved=judge is not None)
     name, q = next(iter(config["questions"].items()))
     model = config["model"]
     deadline = _validate_deadline("", config)
     retry = _parse_retry("", config)
-    questions = {
-        name: {"type": "choice", "instructions": q["instructions"], "criteria": q["labels"]}
-    }
+    labels = (
+        {key: q["labels"][key] for key in ("pass", "fail", "cannot-judge")}
+        if judge is not None
+        else q["labels"]
+    )
+    questions = {name: {"type": "choice", "instructions": q["instructions"], "criteria": labels}}
 
     def invoke(state: str) -> Reply:
         if not isinstance(state, str):
             raise ContractConfigurationError("System One state must be text")
         request = urllib.request.Request(
             url,
-            data=_compact({"model": model, "state": state, "questions": questions}).encode(),
+            data=json.dumps(
+                {"model": model, "state": state, "questions": questions},
+                sort_keys=judge is None,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode(),
             headers={"Content-Type": "application/json"},
         )
 
         def attempt() -> Reply:
             raw = read_http(request, deadline, config["provider"], model)
             try:
-                return _choice(raw, model, name, q["labels"])
+                return _choice(
+                    raw,
+                    model,
+                    name,
+                    q["labels"],
+                    judge=judge,
+                    revision=revision,
+                    provider=config["provider"],
+                )
             except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
                 raise FailedAttempt(
                     ServiceDeliveryError(

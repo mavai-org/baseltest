@@ -12,7 +12,7 @@ from baseltest.engine import RunKind
 from baseltest.exploration import experiment_directory, exploration_stem
 
 from .._instantiate import instantiate
-from .._instantiate._service import _validate_inputs
+from .._instantiate._service import _subject_invoker, _validate_inputs
 from .._judging import Judge
 from .._parser import load_contract
 from .._registrations import discover_registrations
@@ -79,7 +79,11 @@ def check(
     )
     for parameters in definition.explorations:
         point, _note = definition.type.prepare_explore_point(parameters)
-        _validate_inputs(declaration.service, definition.type.invoker(point), declaration.inputs)
+        _validate_inputs(
+            declaration.service,
+            _subject_invoker(definition, point, declaration.inputs),
+            declaration.inputs,
+        )
     if definition.explorations:
         count = len(definition.explorations)
         entries = "entry" if count == 1 else "entries"
@@ -87,7 +91,9 @@ def check(
     facts.extend(_stale_artefact_advisory(declaration.contract, definition, explorations_dir))
     for entry in definition.optimizations:
         _validate_inputs(
-            declaration.service, definition.type.invoker(entry.parameters), declaration.inputs
+            declaration.service,
+            _subject_invoker(definition, entry.parameters, declaration.inputs),
+            declaration.inputs,
         )
     if definition.optimizations:
         count = len(definition.optimizations)

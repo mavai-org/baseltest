@@ -50,6 +50,7 @@ class JudgeReference:
     name: str
     fingerprint: str
     declares_retry: bool = False
+    choice_model: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +72,12 @@ class JudgeReport:
     status: int | None = None
     message: str | None = None
     attempts: int = 1
+    elapsed_ms: int = 0
+    choice_cause: str | None = None
+    label: str | None = None
+    probability: Decimal | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

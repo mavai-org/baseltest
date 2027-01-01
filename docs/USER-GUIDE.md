@@ -657,6 +657,46 @@ The system prompt is inline text, `{ file: <path> }`, or a **stock instruction**
 
 A contract that uses a stock instruction against its statement on the rubric is refused at load. A stock instruction's text never changes; an improved text is a new version. **A stock instruction is a starting point**, with no claim of accuracy for your domain: if you depend on a judgement, write the judge's instruction for your own case and measure it with a contract whose service is the judge (see *Measuring a judge* below).
 
+**Using a System One decision model as the judge.** A service of type `decision-model` can assess a criterion when its single choice question declares exactly the labels `pass`, `fail` and `cannot-judge`. For example, the two files below assess a museum desk against the reference for each visitor question.
+
+```yaml
+# mavai-services.yaml
+format: mavai-services/1
+services:
+  reference-checker:
+    type: decision-model
+    configuration:
+      provider: fixture
+      model: mock/museum-v1
+      questions:
+        agreement:
+          type: choice
+          instructions: Assess agreement with the reference.
+          labels:
+            pass: Conveys the reference answer.
+            fail: Omits or contradicts the reference answer.
+            cannot-judge: Insufficient evidence to assess agreement.
+```
+
+```yaml
+# contract.yaml — museum-desk is a registered binding
+format: mavai-contract/1
+contract: museum-hours
+service: museum-desk
+criteria:
+  - name: agrees
+    threshold: 0.9
+    judge: reference-checker
+    rubric: {from-input: reference}
+inputs:
+  - input: Open on Monday?
+    values: {reference: Closed on Mondays.}
+```
+
+The judge receives the visitor question, the selected response and the bound rubric. The label with the unique highest probability decides the check. A tie or a selected `cannot-judge` contributes one undecided observation. The 0.9 threshold applies to the criterion across trials. Run records carry the counts and up to three examples per declared choice check. Criterion checks run before legacy `inputs[].expected` checks.
+
+Configure the provider in `BASELTEST_SYSTEM_ONE_PROFILES`. Its `fixture` entry takes a `url` for the System One endpoint and a public `deployment` identifier. For empirical comparisons, use `model-revisions` to map a model alias to the immutable revision established by that deployment, or list the model in `pinned-revisions` when the identifier itself is immutable. A measurement with an unresolved judge revision is descriptive. To qualify the judge against human labels, name it as the contract's service, supply an `input`, `response` and optional `rubric` per exchange, and bind the expected label locally through `values`. Check both `$.answers.agreement.status` and `$.answers.agreement.label` in the response’s JSON view.
+
 **The judge's request, and your own template.** By default a judge is sent, as its user message, a short fixed text and one JSON object holding the input, the response and the rubric. To decide the shape of that message yourself, declare `request-template:` on the judge, inline or as `{ file: <path> }`:
 
 ```yaml

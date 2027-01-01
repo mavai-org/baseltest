@@ -22,7 +22,7 @@ from .._schema_walk import validate_declared_paths
 from .._services import ServiceDefinition
 from ._assessment import assessment_profile
 from ._baseline import BaselineContext, _empirical_criteria, _resolve_matching_baseline
-from ._judges import NO_JUDGES, resolve_judges
+from ._judges import NO_JUDGES, decision_bindings, resolve_judges
 from ._latency import _latency_bar
 from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import (
@@ -112,7 +112,9 @@ def instantiate(
             Configuration errors proper (a test larger than its baseline,
             an infeasible requirement) are the engine's preflight.
     """
-    resolved, service_provenance = _resolve_service(declaration.service, services or {}, registry)
+    resolved, service_provenance = _resolve_service(
+        declaration.service, services or {}, registry, declaration.inputs
+    )
     definition = (services or {}).get(declaration.service)
     _validate_exchanges(declaration.service, definition, declaration.inputs)
     _validate_inputs(declaration.service, resolved, declaration.inputs)
@@ -139,6 +141,15 @@ def instantiate(
             if not entry.is_empirical
         ]
         empirical_declared = [c for c in declaration.criteria if c.is_empirical]
+        consumes_baseline = bool(empirical_declared) or bool(
+            declaration.latency and declaration.latency.empirical
+        )
+        if consumes_baseline and any(
+            k.startswith("judge:") and v == "unresolved" for k, v in service_provenance.items()
+        ):
+            raise ContractConfigurationError(
+                "empirical assessment requires a verified decision judge revision before dispatch"
+            )
         # A zero-failures criterion takes no part in sizing (§II.4): only the
         # thresholded criteria anchor a derived N.
         sizing = _resolve_run_size(
@@ -149,7 +160,11 @@ def instantiate(
             samples_provenance,
         )
         resolution = _resolve_matching_baseline(
-            declaration, empirical_declared, service_provenance, baseline_dir
+            declaration,
+            empirical_declared,
+            service_provenance,
+            baseline_dir,
+            decision_bindings(declaration, services),
         )
         latency_bar = _latency_bar(declaration, resolution)
         empirical, skipped, baseline_context = _empirical_criteria(
@@ -182,6 +197,8 @@ def instantiate(
         baseline_context = None
 
     contract = ServiceContract(
+        service_name=declaration.service,
+        service_model=service_provenance.get("model", "unnamed"),
         contract_id=declaration.contract,
         invoke=invoke,
         criteria=criteria,

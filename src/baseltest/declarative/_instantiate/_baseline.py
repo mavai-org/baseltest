@@ -43,6 +43,7 @@ def _resolve_matching_baseline(
     empirical_declared: Sequence[CriterionDeclaration],
     service_provenance: dict[str, str],
     baseline_dir: Path | None,
+    decision_judges: dict[str, dict[str, str]] | None = None,
 ) -> BaselineResolution | None:
     """The baseline resolution a test's empirical needs call for, or ``None``.
 
@@ -66,6 +67,7 @@ def _resolve_matching_baseline(
         declaration.service,
         inputs_fingerprint(declaration.inputs),
         dict(service_provenance),
+        decision_judges,
     )
 
 

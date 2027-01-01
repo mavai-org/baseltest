@@ -66,6 +66,7 @@ from pathlib import Path
 
 from baseltest.engine.artefact import latency_lines, quote
 from baseltest.engine.naming import bounded_excerpt, bounded_key
+from baseltest.engine.run.choice_evidence import flow, token_rows
 from baseltest.observation import input_lines
 
 from .record import BaselineRecord, CriterionCharacterisation, CriterionMode
@@ -91,6 +92,9 @@ def _criterion_lines(name: str, c: CriterionCharacterisation) -> list[str]:
         lines.extend(
             f"      {cause}: {count}" for cause, count in sorted(c.undecided_causes.items())
         )
+    if c.choice_checks:
+        lines.append("    judgeEvidence:")
+        lines.extend(f"      - {flow(check.group())}" for check in c.choice_checks)
     if c.mode is CriterionMode.INFERENTIAL:
         # Not stateable at zero trials, and stating 0.0 would assert a rate
         # from the same non-evidence that makes the bound null — absence and
@@ -226,6 +230,25 @@ def render_baseline(record: BaselineRecord) -> str:
             f"  terminationReason: {quote(record.termination_reason)}",
         ]
     )
+    checks = [check for c in record.criteria.values() for check in c.choice_checks]
+    if record.decision_judges:
+        lines.append("decisionJudgeIdentity: " + flow(record.decision_judges))
+    if checks:
+        lines.append(
+            "cost: "
+            + flow(
+                {
+                    "totalTimeMs": record.elapsed_ms,
+                    "totalTokens": record.subject_tokens,
+                    "tokens": token_rows(
+                        checks,
+                        record.service_name,
+                        record.covariate_profile.get("model", "unnamed"),
+                        record.subject_tokens,
+                    ),
+                }
+            )
+        )
     if record.views:
         lines.append("views:")
         for view in sorted(record.views):

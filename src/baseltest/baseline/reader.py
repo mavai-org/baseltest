@@ -53,6 +53,7 @@ class StoredBaseline:
     factor_record: dict[str, str]
     criteria: dict[str, StoredCriterion]
     latency: StoredLatency | None = None
+    decision_judge_identity: dict[str, dict[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +144,7 @@ def _stored_baseline(path: Path, data: dict[str, Any]) -> StoredBaseline:
         covariate_profile={str(k): str(v) for k, v in data.get("covariateProfile", {}).items()},
         factor_record={str(k): str(v) for k, v in data.get("factorRecord", {}).items()},
         criteria=criteria,
+        decision_judge_identity=data.get("decisionJudgeIdentity", {}),
         latency=_parse_latency(data.get("latency")),
     )
 
@@ -172,6 +174,7 @@ def resolve_baseline(
     service_name: str,
     inputs_identity: str,
     covariate_profile: dict[str, str],
+    decision_judges: dict[str, dict[str, str]] | None = None,
 ) -> BaselineResolution:
     """Find the baseline matching what this run would measure.
 
@@ -211,6 +214,14 @@ def resolve_baseline(
             continue
         theirs = stored.covariate_profile
         if theirs == covariate_profile:
+            if decision_judges and (
+                stored.decision_judge_identity != decision_judges
+                or any(row["state"] != "verified" for row in decision_judges.values())
+            ):
+                nearest = BaselineResolution(
+                    reason="decision judge binding changed or is unverified; remeasure"
+                )
+                continue
             return BaselineResolution(baseline=stored)
         differing = tuple(
             sorted(

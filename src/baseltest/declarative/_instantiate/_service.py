@@ -16,7 +16,8 @@ from .._judging._request import template_reads_rubric
 from .._parser._model import JudgedExchange
 from .._providers import require_media, resolve_provider
 from .._registry import Registry
-from .._services import LanguageModelParameters, ServiceDefinition
+from .._services import LanguageModelParameters, ServiceDefinition, _decision_judge
+from .._services._decision_model import _invoker
 from .._services._language_model_judge import JUDGE_TYPE_NAME
 from .._signatures import value_fits as _value_fits
 
@@ -31,6 +32,26 @@ def _splat_tuple_invoke(invoke: Callable[..., str | Reply]) -> Callable[[Any], s
     return wrapped
 
 
+def _subject_invoker(
+    definition: ServiceDefinition, parameters: Any, inputs: Sequence[Any]
+) -> Callable[..., str | Reply]:
+    if definition.type.name == "decision-model" and any(
+        isinstance(v, JudgedExchange) for v in inputs
+    ):
+        _decision_judge.judge_question(parameters)
+        invoke = _invoker(
+            parameters,
+            judge=definition.name,
+            revision=_decision_judge.identity(parameters)["revision"],
+        )
+
+        def qualify(input_value: str, response: str, rubric: str | None = None) -> Reply:
+            return invoke(_decision_judge.state(input_value, response, rubric))
+
+        return qualify
+    return definition.type.invoker(parameters)
+
+
 def _validate_exchanges(
     service: str, definition: ServiceDefinition | None, inputs: Sequence[Any]
 ) -> None:
@@ -42,9 +63,14 @@ def _validate_exchanges(
     that is not a judge.
     """
     judge = definition is not None and definition.type.name == JUDGE_TYPE_NAME
+    qualification = (
+        definition is not None
+        and definition.type.name == "decision-model"
+        and any(isinstance(v, JudgedExchange) for v in inputs)
+    )
     for index, value in enumerate(inputs, start=1):
         named = isinstance(value, JudgedExchange)
-        if judge and not named:
+        if (judge or qualification) and not named:
             raise ContractConfigurationError(
                 f"service {service!r} is a judge: input {index} ({value!r}) must name what "
                 "the judge is sent, as an entry with `input:`, `response:` and an optional "
@@ -58,7 +84,7 @@ def _validate_exchanges(
                     f"`{{{{rubric}}}}` placeholder, so it takes no rubric: input {index} "
                     "gives one — remove the `rubric:`, or add `{{rubric}}` to the template"
                 )
-        if named and not judge:
+        if named and not (judge or qualification):
             raise ContractConfigurationError(
                 f"service {service!r} is not a judge: input {index} is a judged exchange "
                 "(an entry with `response:`), which is the input of a judge under test"
@@ -133,7 +159,10 @@ def _validate_media(config: Any, inputs: Sequence[Any]) -> None:
 
 
 def _resolve_service(
-    reference: str, services: dict[str, ServiceDefinition], registry: Registry
+    reference: str,
+    services: dict[str, ServiceDefinition],
+    registry: Registry,
+    inputs: Sequence[Any] = (),
 ) -> tuple[Callable[..., str | Reply], dict[str, str]]:
     """Resolve a service reference: definitions first, then the type registry.
 
@@ -145,7 +174,7 @@ def _resolve_service(
     definition = services.get(reference)
     if definition is not None:
         return (
-            definition.type.invoker(definition.configuration),
+            _subject_invoker(definition, definition.configuration, inputs),
             definition.type.provenance(definition.configuration),
         )
     type_contract = registry.find_type(reference)

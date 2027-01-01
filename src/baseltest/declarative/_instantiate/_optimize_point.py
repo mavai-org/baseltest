@@ -26,6 +26,7 @@ from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import (
     _resolve_service,
     _splat_tuple_invoke,
+    _subject_invoker,
     _validate_exchanges,
     _validate_inputs,
     _validate_media,
@@ -98,7 +99,7 @@ def instantiate_optimize_point(
     test use: an optimize run's iterations must stay comparable, so a
     configuration the service type cannot honour is refused, not degraded.
     """
-    per_sample = definition.type.invoker(parameters)
+    per_sample = _subject_invoker(definition, parameters, declaration.inputs)
     _validate_exchanges(declaration.service, definition, declaration.inputs)
     _validate_inputs(declaration.service, per_sample, declaration.inputs)
     _validate_media(parameters, declaration.inputs)
@@ -113,6 +114,8 @@ def instantiate_optimize_point(
         for entry in declaration.criteria
     )
     contract = ServiceContract(
+        service_name=declaration.service,
+        service_model=definition.type.provenance(parameters).get("model", "unnamed"),
         contract_id=declaration.contract,
         invoke=_splat_tuple_invoke(per_sample),
         pacing_ms=int(definition.type.provenance(parameters)["pacing-ms"])

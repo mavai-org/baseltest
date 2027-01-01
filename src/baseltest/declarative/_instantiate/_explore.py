@@ -23,6 +23,7 @@ from ._postconditions import _build_criterion, _expected_postconditions
 from ._service import (
     _resolve_service,
     _splat_tuple_invoke,
+    _subject_invoker,
     _validate_exchanges,
     _validate_inputs,
     _validate_media,
@@ -126,11 +127,13 @@ def instantiate_explore(
         parameters, note = definition.type.prepare_explore_point(parameters)
         if note is not None:
             notes.append(note)
-        per_sample = definition.type.invoker(parameters)
+        per_sample = _subject_invoker(definition, parameters, declaration.inputs)
         _validate_exchanges(declaration.service, definition, declaration.inputs)
         _validate_inputs(declaration.service, per_sample, declaration.inputs)
         _validate_media(parameters, declaration.inputs)
         contract = ServiceContract(
+            service_name=declaration.service,
+            service_model=definition.type.provenance(parameters).get("model", "unnamed"),
             contract_id=declaration.contract,
             invoke=_splat_tuple_invoke(per_sample),
             pacing_ms=int(definition.type.provenance(parameters)["pacing-ms"])

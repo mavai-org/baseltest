@@ -6,7 +6,9 @@ emitter-conformance suites. Every artefact this package writes is validated
 against the copy beside it, so the emitter and the schema agree in this
 repository's own test run rather than at integration time in a consumer.
 
-**Pinned at mavai-R `v0.17.0`**: `verdict-1.12.xsd` and the three JSON
+The current baseline, explore, optimize and verdict 1.15 schemas and the decision-judge vectors come from [mavai-R commit 9852ff3](https://github.com/mavai-org/mavai-R/commit/9852ff3). The sparse legacy ordering vector follows the criterion-first correction in mavai-R commit `705bf43`. The historical verdict 1.12 schema remains the control for earlier records.
+
+**Previously pinned at mavai-R `v0.17.0`**: `verdict-1.12.xsd` and the three JSON
 schemas. They were vendored from mavai-R commit 6274ca9 on 2026-12-03,
 before the release, and checked byte for byte against the
 `interchange-v0.17.0.zip` release asset on 2026-12-06. 1.11 and 1.12 are additive over 1.10. 1.11 states a

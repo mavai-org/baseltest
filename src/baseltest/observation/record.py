@@ -16,6 +16,7 @@ from typing import Any
 from baseltest.contract import CriterionTally, FailureKind, PostconditionStanding
 from baseltest.engine import LatencyBlock, RunResult, SampleRecord, latency_block
 from baseltest.engine.naming import bounded_excerpt, bounded_key, per_input_index
+from baseltest.engine.run.choice_evidence import ChoiceCheck
 
 _DELIVERY_FAILURE_CONDITION = "service delivery failed"
 
@@ -91,6 +92,7 @@ class CriterionStatistics:
     failure_distribution: tuple[FailureEntry, ...] = ()
     optional_slack: str | None = None
     undecided: int = 0
+    choice_checks: tuple[ChoiceCheck, ...] = ()
 
     @property
     def observed_rate(self) -> float:
@@ -158,6 +160,8 @@ class RunObservation:
     #: a fact about which inputs failed. Informational: identity remains the
     #: inputs fingerprint.
     inputs: tuple[str, ...] = ()
+    service_name: str = ""
+    service_model: str = "unnamed"
 
     @property
     def observed_rate(self) -> float:
@@ -184,10 +188,15 @@ class RunObservation:
                 undecided=tally.undecided,
                 failure_distribution=_criterion_failures(tally),
                 standings=criterion_result.standings,
+                choice_checks=tuple(
+                    check for j in criterion_result.judges for check in j.choice_checks
+                ),
                 optional_slack=slack.declared if slack is not None else None,
             )
         elapsed = (result.finished_at - result.started_at).total_seconds()
         return RunObservation(
+            service_name=result.service_name,
+            service_model=result.service_model,
             contract_id=result.contract_id,
             generated_at=result.finished_at,
             factors=tuple((factors or {}).items()),
@@ -207,7 +216,7 @@ class RunObservation:
             # optional raw-response projection would disclose the entire payload.
             samples=()
             if any(
-                pc.bound_operand
+                pc.bound_operand or (pc.judge is not None and pc.judge.choice_model is not None)
                 for r in result.criterion_results
                 for pc in r.criterion.postconditions
             )

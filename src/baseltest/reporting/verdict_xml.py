@@ -64,7 +64,7 @@ from baseltest.engine import (
     Verdict,
 )
 from baseltest.engine.naming import bounded_excerpt, bounded_key
-from baseltest.statistics import enforcement_mode
+from baseltest.engine.run.choice_evidence import token_rows
 
 from .run_design import RunDesign, ServiceDisclosure
 
@@ -277,11 +277,52 @@ def _judge(row: ElementTree.Element, activity: JudgeActivity) -> None:
         if error.status is not None:
             element.set("status", str(error.status))
         element.set("message", error.message)
+    for check in activity.choice_checks:
+        group = _child(judge, "choice-check")
+        group.set("check-index", str(check.index))
+        group.set("total", str(check.counts.total()))
+        for cause, count in check.counts.items():
+            item = _child(group, "count")
+            item.set("cause", cause)
+            item.set("trials", str(count))
+        for example in check.examples:
+            element = _child(group, "example")
+            element.set("trial", str(example["trial"]))
+            element.set("input-index", str(example["inputIndex"]))
+            evidence = example["evidence"]
+            if evidence["cause"] == "selected":
+                selected = _child(element, "selected")
+                selected.set("label", evidence["label"])
+                selected.set("probability", format(evidence["probability"], "f"))
+            else:
+                _child(element, "undecided").text = evidence["cause"]
     for failed in activity.failed_trials:
         element = _child(judge, "failed-trial")
         element.set("trial", str(failed.trial))
         element.set("input-index", str(failed.input_index))
         _child(element, "reasoning").text = failed.reasoning
+
+
+def _choice_cost(root: ElementTree.Element, result: RunResult) -> None:
+    checks = [c for r in result.criterion_results for j in r.judges for c in j.choice_checks]
+    if checks:
+        root.set("version", "1.15")
+        cost = _child(root, "cost")
+        elapsed = round((result.finished_at - result.started_at).total_seconds() * 1000)
+        count = result.samples_executed
+        for key, value in {
+            "total-time-ms": elapsed,
+            "total-tokens": result.total_tokens,
+            "avg-time-per-sample-ms": round(elapsed / count),
+            "avg-tokens-per-sample": round(result.total_tokens / count),
+        }.items():
+            cost.set(key, str(value))
+        for usage in token_rows(
+            checks, result.service_name, result.service_model, result.total_tokens
+        ):
+            item = _child(cost, "tokens")
+            for key, n in usage.items():
+                item.set(key, str(n))
 
 
 def _standings(root: ElementTree.Element, results: list[CriterionResult]) -> None:
@@ -484,6 +525,8 @@ def render_verdict_record(
                 ),
             )
 
+    _choice_cost(root, result)
+
     # The run's failure attribution: per trial, each counted once against
     # the first thing that failed it, with the bounded identity and the
     # kind. This is what lets a consumer tell a run that measured nothing
@@ -617,6 +660,7 @@ def render_stopped_record(result: RunResult, service: ServiceDisclosure | None =
     if stop is None:
         raise ValueError("the run completed its plan: it has no stopped record")
     root = _root(result.finished_at.isoformat())
+    _choice_cost(root, result)
     identity = _child(root, "identity")
     identity.set("use-case-id", result.contract_id)
     judged = [r for r in result.criterion_results if r.criterion.is_judged]
@@ -645,7 +689,7 @@ def render_stopped_record(result: RunResult, service: ServiceDisclosure | None =
                 _judge(row, activity)
         composite = _child(per_criterion, "composite")
         composite.set("value", "INCONCLUSIVE")
-        composite.set("mode", str(enforcement_mode(Dimension.FUNCTIONAL, result.plan.advisory)))
+        composite.set("mode", str(result.functional_enforcement))
     _standings(root, judged)
     verdict = _child(root, "verdict")
     verdict.set("reason", f"stopped on a judge defect: {stop.instrument}")

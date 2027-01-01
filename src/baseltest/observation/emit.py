@@ -12,6 +12,7 @@ import json
 
 from baseltest.engine.artefact import latency_lines, quote
 from baseltest.engine.naming import bounded_excerpt, bounded_key
+from baseltest.engine.run.choice_evidence import flow, token_rows
 
 from .record import RunObservation
 
@@ -87,6 +88,11 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
                 if entry.input_index is not None:
                     lines.append(f"{indent}          inputIndex: {entry.input_index}")
                 lines.append(f"{indent}          count: {entry.count}")
+        if statistics.choice_checks:
+            lines.append(f"{indent}      judgeEvidence:")
+            lines.extend(
+                f"{indent}        - {flow(check.group())}" for check in statistics.choice_checks
+            )
         if statistics.standings:
             # The binding standings block (amendment 2026-07-28): counts
             # and the observed fraction only, the optional flag stated on
@@ -152,6 +158,14 @@ def observation_lines(record: RunObservation, indent: str = "") -> list[str]:
             f"{indent}  avgTimePerSampleMs: {average}",
         ]
     )
+    checks = [check for c in record.criteria.values() for check in c.choice_checks]
+    if checks:
+        lines.append(
+            f"{indent}  tokens: "
+            + flow(
+                token_rows(checks, record.service_name, record.service_model, record.total_tokens)
+            )
+        )
     if record.total_tokens > 0:
         # Stated only when a reply carried usage: token-less runs keep
         # their existing cost shape (the fields are informational).

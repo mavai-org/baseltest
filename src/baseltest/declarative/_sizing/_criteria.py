@@ -14,6 +14,7 @@ from baseltest.engine import inputs_fingerprint
 from baseltest.statistics import alpha_from_confidence, check_feasibility
 
 from .._instantiate._assessment import assessment_profile
+from .._instantiate._judges import decision_bindings
 from .._parser import ContractDeclaration, CriterionDeclaration
 from .._services import ServiceDefinition
 from ._model import _EmpiricalCriterion, _UnsizeableCriterion
@@ -56,6 +57,7 @@ def resolve_contract_baseline(
         declaration.service,
         inputs_fingerprint(declaration.inputs),
         assessment_profile(declaration, services, service_provenance),
+        decision_bindings(declaration, services),
     )
 
 

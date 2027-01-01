@@ -299,7 +299,9 @@ def _build_criterion(
         name = f"postconditions[{ordinal}].{form.form.value}"
         if not form.variants:
             literal = _build_form(form, transforms, where, registry, judges)
-            if binds_inputs:
+            if binds_inputs or (
+                literal.judge is not None and literal.judge.choice_model is not None
+            ):
                 literal = replace(literal, name=name)
                 if form.form is Form.PARSES:
                     literal = replace(literal, expected=None)
