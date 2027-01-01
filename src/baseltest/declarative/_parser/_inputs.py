@@ -170,7 +170,9 @@ def _judged_exchange(entry: dict[Any, Any], where: str) -> JudgedExchange:
     contract's service is a judge is settled where the services file is
     known.
     """
-    unknown = sorted(str(key) for key in entry if key not in (*_EXCHANGE_KEYS, "expected"))
+    unknown = sorted(
+        str(key) for key in entry if key not in (*_EXCHANGE_KEYS, "expected", "values")
+    )
     if unknown:
         raise _fail(
             f"{where}: a judged exchange takes `input:`, `response:`, `rubric:` and "
@@ -216,14 +218,15 @@ def _parse_inputs(
                     f"{where}: invalid binding shape: an input with values accepts only "
                     "input, values and expected"
                 )
-            values = _require_mapping(entry["values"], f"{where}: values")
-            if "" in values:
-                raise _fail(f"{where}: a binding name must be non-empty")
             input_value = _normalised_input(entry["input"], where, base_dir, roots)
         elif isinstance(entry, dict) and set(entry) == {"input", "expected"}:
             input_value = _normalised_input(entry["input"], where, base_dir, roots)
         else:
             input_value = _normalised_input(entry, where, base_dir, roots)
+        if isinstance(entry, dict) and "values" in entry:
+            values = _require_mapping(entry["values"], f"{where}: values")
+            if "" in values:
+                raise _fail(f"{where}: a binding name must be non-empty")
         bindings.append(values)
         inputs.append(input_value)
         if not isinstance(entry, dict) or "expected" not in entry:

@@ -10,6 +10,7 @@ as configured stops the run as a defect.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -65,6 +66,12 @@ class Judgement:
     status: int | None = None
     message: str | None = None
     attempts: int = 1
+
+    choice_cause: str | None = None
+    label: str | None = None
+    probability: Decimal | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
     @property
     def undecided_cause(self) -> UndecidedCause | None:
@@ -185,9 +192,7 @@ class Judge:
         Raises:
             JudgeDefectError: The judge cannot be used as configured.
         """
-        request = judge_message(
-            self.request_template, as_text(input_value), as_text(response), rubric
-        )
+        request = self.request(input_value, response, rubric)
         try:
             reply = self._ask(request)
         except ServiceDeliveryError as failure:
@@ -205,6 +210,12 @@ class Judge:
                 ) from None
             return Judgement(verdict=None, status=rejection.status, message=str(rejection))
         self._answered = True
+        return self.decode(reply)
+
+    def request(self, input_value: Any, response: Any, rubric: str | None) -> str:
+        return judge_message(self.request_template, as_text(input_value), as_text(response), rubric)
+
+    def decode(self, reply: str | Reply) -> Judgement:
         if isinstance(reply, Reply):
             return read_judgement(reply.text, reply.attempts)
         return read_judgement(reply)

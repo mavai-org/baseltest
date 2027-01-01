@@ -24,11 +24,13 @@ from baseltest.statistics import (
     CriterionDecision,
     DecisionRule,
     Dimension,
+    EnforcementMode,
     Envelopes,
     InconclusiveCause,
     ObservationalVerdict,
     OverallVerdict,
     Verdict,
+    enforcement_mode,
     type_one_envelopes,
 )
 from baseltest.statistics import (
@@ -37,6 +39,7 @@ from baseltest.statistics import (
 
 if TYPE_CHECKING:
     from ..latency import LatencyEvaluation
+    from .choice_evidence import ChoiceCheck
 
 
 class RunKind(Enum):
@@ -184,6 +187,7 @@ class JudgeActivity:
     errors_elided: int = 0
     failed_trials: tuple[JudgeFailedTrial, ...] = ()
     failed_elided: int = 0
+    choice_checks: tuple["ChoiceCheck", ...] = ()
 
     @property
     def undecided(self) -> int:
@@ -405,6 +409,13 @@ class RunResult:
     latency: "LatencyEvaluation | None" = None
     overall_undecided: int = 0
     stop: RunStop | None = None
+    service_name: str = ""
+    service_model: str = "unnamed"
+
+    @property
+    def functional_enforcement(self) -> EnforcementMode:
+        """The functional disposition, including when an instrument stops the run."""
+        return enforcement_mode(Dimension.FUNCTIONAL, self.plan.advisory)
 
     @property
     def samples_executed(self) -> int:

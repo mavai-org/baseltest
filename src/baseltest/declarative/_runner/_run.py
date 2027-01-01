@@ -40,9 +40,11 @@ from .._instantiate import (
     instantiate,
     judge_disclosure,
 )
+from .._instantiate._judges import decision_bindings
 from .._parser import FORMAT_IDENTIFIER
+from .._parser._model import JudgedExchange
 from .._registry import Bindings
-from .._services import JUDGE_TYPE_NAME, judge_fingerprint
+from .._services import JUDGE_TYPE_NAME, _decision_judge, judge_fingerprint
 from .._sizing import ResolvedSizing
 from ._load import LoadedContract, load_for_run
 from ._shared import DEFAULT_BASELINE_DIR, _tty_progress
@@ -212,6 +214,7 @@ def run(
             service_name=declaration.service,
             covariate_profile=dict(service_provenance),
             factor_record=factor_record,
+            decision_judges=decision_bindings(declaration, services),
             views=descriptive_view_fingerprints(declaration, registry),
         )
         baseline_path = str(write_baseline(record, Path(baseline_dir)))
@@ -287,10 +290,20 @@ def _service_disclosure(
         return None
     retry = definition.type.resolved_values(definition.configuration).get("retry")
     is_judge = definition.type.name == JUDGE_TYPE_NAME
+    qualification = definition.type.name == "decision-model" and isinstance(
+        declaration.inputs[0], JudgedExchange
+    )
+    fingerprint = (
+        _decision_judge.fingerprint(definition.configuration)
+        if qualification
+        else judge_fingerprint(definition.configuration)
+        if is_judge
+        else None
+    )
     return ServiceDisclosure(
         retry_attempts=retry["attempts"] if retry else None,
         retry_delay_ms=retry["delay-ms"] if retry else None,
-        fingerprint=judge_fingerprint(definition.configuration) if is_judge else None,
+        fingerprint=fingerprint,
     )
 
 

@@ -36,6 +36,7 @@ from baseltest.statistics import compose_overall_verdict
 
 from ..latency import evaluate_latency
 from ..naming import bounded_key
+from .choice_evidence import ChoiceCheck
 from .feasibility import _preflight
 from .identity import inputs_fingerprint
 from .judge import _judge
@@ -329,6 +330,13 @@ def _judge_activity(
         judges.setdefault(reference.name, reference)
     if not judges:
         return ()
+    checks = {
+        check.name: ChoiceCheck(
+            check.judge.name, check.judge.fingerprint, index, check.judge.choice_model
+        )
+        for index, check in enumerate(criterion.postconditions)
+        if check.judge and check.judge.choice_model is not None
+    }
     counts = {name: Counter[str]() for name in judges}
     by_cause = {name: Counter[str]() for name in judges}
     retries = dict.fromkeys(judges, 0)
@@ -341,6 +349,8 @@ def _judge_activity(
             for check, status in evaluation.outcomes:
                 if status is Outcome.SKIPPED and check in asked_by:
                     counts[asked_by[check].name]["skipped"] += 1
+                    if check in checks:
+                        checks[check].counts["skipped"] += 1
             for call in evaluation.judge_calls:
                 name = call.judge.name
                 counts[name][_judge_count(call)] += 1
@@ -348,7 +358,11 @@ def _judge_activity(
                 if report is None:
                     continue
                 retries[name] += report.attempts - 1
-                if call.outcome is Outcome.FAILED:
+                if call.postcondition in checks:
+                    checks[call.postcondition].record(
+                        outcome.ordinal + 1, outcome.input_index, report
+                    )
+                if call.outcome is Outcome.FAILED and call.postcondition not in checks:
                     failed[name].append(
                         JudgeFailedTrial(
                             trial=outcome.ordinal,
@@ -370,6 +384,7 @@ def _judge_activity(
         JudgeActivity(
             name=name,
             fingerprint=reference.fingerprint,
+            choice_checks=tuple(c for c in checks.values() if c.judge == name and c.counts),
             passed=counts[name]["passed"],
             failed=counts[name]["failed"],
             cannot_judge=counts[name]["cannot-judge"],
@@ -536,6 +551,8 @@ def execute(
     )
 
     return RunResult(
+        service_name=contract.service_name or contract.contract_id,
+        service_model=contract.service_model,
         contract_id=contract.contract_id,
         kind=plan.kind,
         plan=plan,

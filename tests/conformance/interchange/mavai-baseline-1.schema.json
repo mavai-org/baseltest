@@ -58,6 +58,31 @@
       "maxLength": 256,
       "description": "Derived identity over the contract identity plus the factor keys (the ontology's Footprint). Informational and recomputable: covariateProfile is authoritative and is what resolution compares."
     },
+    "decisionJudgeIdentity": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"type": "string", "minLength": 1},
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state", "deployment", "revision"],
+            "properties": {
+              "state": {"const": "verified"},
+              "deployment": {"type": "string", "minLength": 1},
+              "revision": {"type": "string", "minLength": 1}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["state"],
+            "properties": {"state": {"const": "unresolved"}}
+          }
+        ]
+      }
+    },
     "covariateProfile": {
       "type": "object",
       "additionalProperties": { "type": "string" },
@@ -151,6 +176,122 @@
     }
   },
   "$defs": {
+    "judgeEvidenceGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["judge", "fingerprint", "checkIndex", "total", "examples", "counts"],
+      "properties": {
+        "judge": {"type": "string", "minLength": 1},
+        "fingerprint": {"type": "string", "minLength": 1},
+        "checkIndex": {"type": "integer", "minimum": 0},
+        "total": {"type": "integer", "minimum": 0},
+        "examples": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trial", "inputIndex", "evidence"],
+            "properties": {
+              "trial": {"type": "integer", "minimum": 1},
+              "inputIndex": {"type": "integer", "minimum": 0},
+              "evidence": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "outcome", "reasoning"],
+                    "properties": {
+                      "kind": {"const": "language-model"},
+                      "outcome": {"enum": ["pass", "fail", "undecided"]},
+                      "reasoning": {"type": "string"}
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "outcome", "cause", "label", "probability"],
+                    "properties": {
+                      "kind": {"const": "choice"},
+                      "outcome": {"const": "pass"},
+                      "cause": {"const": "selected"},
+                      "label": {"const": "pass"},
+                      "probability": {"type": "number", "minimum": 0, "maximum": 1}
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "outcome", "cause", "label", "probability"],
+                    "properties": {
+                      "kind": {"const": "choice"},
+                      "outcome": {"const": "fail"},
+                      "cause": {"const": "selected"},
+                      "label": {"const": "fail"},
+                      "probability": {"type": "number", "minimum": 0, "maximum": 1}
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "outcome", "cause", "label", "probability"],
+                    "properties": {
+                      "kind": {"const": "choice"},
+                      "outcome": {"const": "undecided"},
+                      "cause": {"const": "selected"},
+                      "label": {"const": "cannot-judge"},
+                      "probability": {"type": "number", "minimum": 0, "maximum": 1}
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "outcome", "cause"],
+                    "properties": {
+                      "kind": {"const": "choice"},
+                      "outcome": {"const": "undecided"},
+                      "cause": {
+                        "enum": [
+                          "tie",
+                          "abstained",
+                          "unusable-response",
+                          "unreachable",
+                          "client-deadline",
+                          "peer-timeout",
+                          "server-error",
+                          "rate-limited"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "pass",
+              "fail",
+              "cannot-judge",
+              "tie",
+              "abstained",
+              "unusable-response",
+              "unreachable",
+              "client-deadline",
+              "peer-timeout",
+              "server-error",
+              "rate-limited",
+              "skipped"
+            ]
+          },
+          "additionalProperties": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
     "tokenRow": {
       "type": "object",
       "required": ["caller", "kind", "model"],
@@ -175,6 +316,7 @@
       "required": ["mode", "trials", "successes"],
       "additionalProperties": true,
       "properties": {
+        "judgeEvidence": {"type": "array", "items": {"$ref": "#/$defs/judgeEvidenceGroup"}},
         "mode": {
           "enum": ["inferential", "observational"],
           "description": "Companion §1.5. An observational criterion estimates no proportion: it states neither observedPassRate nor wilsonLowerBound.",
