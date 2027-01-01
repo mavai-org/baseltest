@@ -9,6 +9,10 @@ carry breaking changes; each says so in its first line.
 
 ## [Unreleased]
 
+## [0.33.0] — unreleased
+
+Judged baseline reuse now requires compatible check-to-judge bindings. Remeasure legacy records that cannot prove the assignments. The museum example exercises the v2 measurement format. Verdict readers preserve final service delivery counts from verdict XML 1.16, including explicit zero; earlier records retain unavailable coverage. Platform wheels bundle mavai 0.30.0.
+
 ## [0.32.0] — 2027-01-01
 
 Declare a System One model as a criterion judge. Each selected verdict or undecided cause contributes one observation, with bounded evidence in all four run modes.

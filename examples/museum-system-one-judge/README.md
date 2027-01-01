@@ -14,7 +14,7 @@ Use Python 3.11 or later. From this directory, prepare dependencies once in an a
 
 ```sh
 cargo install --locked --version '=0.2.0' mavai-mock-lm
-python3 -m pip install 'baseltest[declarative]==0.32.0'
+python3 -m pip install 'baseltest[declarative]==0.33.0'
 ```
 
 Run the rehearsal with a **new** output directory. The script starts and stops its own loopback server, checks its version, checks the qualification requests against the labelled exchanges, and verifies the producer’s saved records.
