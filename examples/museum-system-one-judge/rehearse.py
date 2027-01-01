@@ -24,9 +24,27 @@ def verify(records):
         if doc.get("serviceContractId") == "qualify-reference-checker":
             row = doc["criteria"]["agrees-with-human"]
             assert (row["successes"], row["trials"]) == (2, 2), path
+            assert doc["schemaVersion"] == "mavai-baseline-2", path
+            assert doc["judgeBindings"] == {
+                "version": "check-judge/1",
+                "ineligibleReason": "unresolved-declaration",
+            }, path
             qualified = True
             continue
         mode = doc["schemaVersion"]
+        if mode == "mavai-baseline-2":
+            assert doc["judgeBindings"] == {
+                "version": "check-judge/1",
+                "sites": [
+                    {
+                        "criterion": "agrees",
+                        "slot": 0,
+                        "optional": False,
+                        "judge": "reference-checker",
+                        "fingerprint": doc["covariateProfile"]["judge:reference-checker"],
+                    }
+                ],
+            }, path
         points = doc.get("iterations", [doc])
         modes[mode] = modes.get(mode, 0) + len(points)
         for point in points:
@@ -35,7 +53,7 @@ def verify(records):
             assert group["counts"] == {"pass": 8, "fail": 1, "tie": 1}, path
             assert row["undecided"] == 1 and row["observedPassRate"] == 0.8, path
     assert qualified and modes == {
-        "mavai-baseline-1": 1,
+        "mavai-baseline-2": 1,
         "mavai-explore-1": 2,
         "mavai-optimize-1": 2,
     }, modes
